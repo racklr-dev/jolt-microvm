@@ -14,7 +14,7 @@ SSH.
   primary gid: `sg kvm` breaks virtio-fs guest writes
 - `ssh`, `ssh-keygen` (and `scp` for the copy helpers) on the host
 - `sudo` only for the automatic alpine seed
-- [jolt](https://github.com/jolt-lang/jolt) 0.8.28+ (the runner is a jolt
+- [jolt](https://github.com/jolt-lang/jolt) 0.8.32+ (the runner is a jolt
   subprocess)
 
 ## Build
