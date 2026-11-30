@@ -101,7 +101,7 @@
           log-file (str cache-dir "/dnsmasq-" seq ".log")
           rules-file (str cache-dir "/nft-" seq ".rules")
           allow-domains (not-empty (:allow-domains egress))
-          iface (when allow-domains (or (:egress-iface egress) (egress-iface)))]
+          iface (or (:egress-iface egress) (egress-iface))]
       (.mkdirs (java.io.File. cache-dir))
       (masq/tap-create! tap)
       (masq/tap-ip! tap host-cidr)
@@ -120,10 +120,19 @@
                               :allow-ports (or (:allow-ports egress) [80 443])
                               :rules-file rules-file})
         (masq/nat-enable! subnet iface))
-      (cond-> {:tap tap :mac-str (mac-str seq) :mac-bytes (mac-bytes seq)
-               :lease-file lease-file :pid-file pid-file}
-        allow-domains (assoc :table (str "jolt" seq) :rules-file rules-file
-                             :subnet subnet :egress-iface iface)))))
+      {:tap tap :mac-str (mac-str seq) :mac-bytes (mac-bytes seq)
+       :lease-file lease-file :pid-file pid-file
+       ;; full live-edit state: egress-allow! regenerates dnsmasq + nftables
+       ;; from these when a HITL request adds a domain/port
+       :seq seq :interface tap :subnet-cidr host-cidr :subnet subnet
+       :range-start (format "10.44.%d.10" seq)
+       :range-end (format "10.44.%d.100" seq)
+       :dns host-ip :upstream (or (:upstream egress) "1.1.1.1")
+       :config-file config-file :rules-file rules-file
+       :table (str "jolt" seq) :egress-iface iface
+       :allow-domains (vec (or allow-domains []))
+       :allow-ports (vec (or (:allow-ports egress) [80 443]))
+       :allow-cidrs (vec (:allow-cidrs egress))})))
 
 (defn net-down! [net]
   "Tear down one VM's TAP + dnsmasq (+ nftables/NAT when egress was wired)."

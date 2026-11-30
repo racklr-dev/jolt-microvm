@@ -30,7 +30,7 @@
        (alter-meta! (var ~(symbol (name sym)))
                     merge (select-keys (meta (var ~sym)) [:doc :arglists]))))
 
-(defrecord VM [image cache-dir rootfs ip private-key-path host-public-key process workspace opts mounts tap mac lease-file pid-file table subnet egress-iface nix display keyboard mouse ssh-dir host-dir])
+(defrecord VM [image cache-dir rootfs ip private-key-path host-public-key process workspace opts mounts tap mac lease-file pid-file table subnet egress-iface net egress nix display keyboard mouse ssh-dir host-dir])
 
 ;; -- auto-seed ----------------------------------------------------------------
 
@@ -180,7 +180,10 @@
                                  _ (net/wait-for-tcp! ip 22 30000)]
                              (->VM image cache-dir rootfs ip (:private-key-path ephemeral) (:public-key host)
                                    proc ws opts mounts (:tap net) (:mac-str net) (:lease-file net) (:pid-file net)
-                                   (:table net) (:subnet net) (:egress-iface net) nix-resolved display-cfg keyboard-cfg mouse-cfg (:dir ephemeral) (:dir host)))
+                                   (:table net) (:subnet net) (:egress-iface net)
+                                  net (atom {:allow-domains (:allow-domains net)
+                                             :allow-ports (:allow-ports net)})
+                                  nix-resolved display-cfg keyboard-cfg mouse-cfg (:dir ephemeral) (:dir host)))
                            (catch Exception e
                              (.destroyForcibly proc)
                              (net/net-down! net)
@@ -246,6 +249,18 @@
   [vm]
   (stop! vm)
   (start! (:opts vm)))
+
+(defn add-egress!
+  "Live-add {:domain s :port n} to a running VM's egress allow-list without a
+  reboot — the HITL 'allow' behind a failed network request. Rewrites the
+  dnsmasq domain-gating config + reloads it, enables NAT + the default-deny
+  table on first use, and re-applies the nftables allow-port set. Returns the
+  updated {:allow-domains .. :allow-ports ..}."
+  [vm {:keys [domain port]}]
+  (let [cfg (merge (:net vm) @(:egress vm))
+        result (masq/egress-allow! cfg {:domain domain :port port})]
+    (swap! (:egress vm) merge result)
+    result))
 
 ;; -- macOS helpers (untested on Linux; ported from mod.rs) -------------------
 

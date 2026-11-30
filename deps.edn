@@ -24,6 +24,6 @@
          :git/sha "6cc6032504762c4b4867278e502421e96bd10cd8"}
         jolt-lang/jolt-tapmasq
         {:git/url "https://github.com/racklr-dev/jolt-tapmasq"
-         :git/sha "fbf8950a13c8e15393bd1de2783d86527b213f1c"}}
+         :git/sha "c8aba78cfee0e163dd095c467bd7c7266516ab99"}}
 
  :tasks {test "jolt run test/jolt/check_test.clj"}}
