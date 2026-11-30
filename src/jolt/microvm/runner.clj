@@ -75,7 +75,7 @@
         display (when display-cfg
                   {:width (int (get display-cfg "width" 1280))
                    :height (int (get display-cfg "height" 720))
-                   :virgl-flags (int (get display-cfg "virgl-flags" 1))
+                   :virgl-flags (int (get display-cfg "virgl-flags" 128)) ; 128 = NO_VIRGL (pure 2D scanout)
                    :sink (ppm-sink (get display-cfg "path"))})
         keyboard-path (get-in cfg ["keyboard" "path"])
         mouse-cfg (get cfg "mouse")

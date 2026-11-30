@@ -1,0 +1,85 @@
+;; Host environment: where the jolt binary and libkrun's static guest init
+;; live, how the runner's fd limit is raised, and the macOS-only pieces
+;; (Hypervisor entitlement, DYLD fallback path). Shared by preflight, spawn,
+;; exec and core; kept in one leaf module so host facts have one home.
+(ns jolt.microvm.host
+  (:require [clojure.java.shell :as shell]
+            [clojure.string :as str]))
+
+(defn which
+  "Absolute path of a command on PATH, or nil."
+  [cmd]
+  (let [r (shell/sh "sh" "-c" (str "command -v " cmd " 2>/dev/null || true"))]
+    (let [p (str/trim (:out r))]
+      (when (seq p) p))))
+
+(defn- pick-port []
+  (let [s (java.net.ServerSocket. 0)]
+    (try (.getLocalPort s) (finally (.close s)))))
+
+(defn jolt-bin []
+  (or (System/getenv "JOLT_BIN")
+      (str (System/getProperty "user.home") "/.local/bin/jolt")))
+
+(defn krun-init-bin
+  "Absolute path of libkrun's static guest init (krun-init). The nix flake
+  points JOLT_LIBKRUN_INIT at its nix-built copy; the default matches a
+  source-tree build under /tmp/libkrun."
+  []
+  (or (System/getenv "JOLT_LIBKRUN_INIT")
+      "/tmp/libkrun/target/release/krun-init"))
+
+(defn prlimit-nofile-argv
+  "Raise the runner process's host-side file descriptor soft limit on Linux.
+  libkrun's virtio-fs opens host files on behalf of the guest, and a desktop's
+  shared-library graph can exceed the common 1024 soft limit."
+  []
+  (when (str/starts-with? (str/lower-case (or (System/getProperty "os.name") "")) "linux")
+    (when-let [p (which "prlimit")]
+      [p "--nofile=65536:65536" "--"])))
+
+(def ^:private macos?
+  (str/starts-with?
+    (str/lower-case (or (System/getProperty "os.name") ""))
+    "mac"))
+
+(defn- brew-prefix
+  ([package]
+   (let [args (if package ["brew" "--prefix" package] ["brew" "--prefix"])
+         r (apply shell/sh args)]
+     (when (zero? (:exit r)) (str/trim (:out r)))))
+  ([] (brew-prefix nil)))
+
+(defn dyld-fallback-path
+  "DYLD_FALLBACK_LIBRARY_PATH for libkrunfw (macOS only). Resolves brew lib
+  dirs (libkrunfw-specific first, then generic), and appends the existing value
+  or sane defaults. Returns nil on Linux."
+  []
+  (when macos?
+    (let [prefixes (distinct (remove str/blank?
+                                     [(brew-prefix "libkrunfw") (brew-prefix)]))
+          dirs (map #(str % "/lib") prefixes)
+          existing (System/getenv "DYLD_FALLBACK_LIBRARY_PATH")]
+      (str (str/join ":" dirs)
+           (when (and existing (not (str/blank? existing)))
+             (str ":" existing))
+           ":/usr/local/lib:/usr/lib"))))
+
+(defn ensure-hypervisor-entitlement!
+  "On macOS, codesign the jolt binary with com.apple.security.hypervisor if it
+  lacks it (Hypervisor.framework requires the entitlement). No-op on Linux."
+  []
+  (when macos?
+    (let [bin (jolt-bin)]
+      (let [check (shell/sh "codesign" "-d" "--entitlements" "-" bin)]
+        (if (str/includes? (str (:out check) (:err check))
+                           "com.apple.security.hypervisor")
+          :already-signed
+          (let [tmp (str (System/getProperty "java.io.tmpdir") "/jolt-runner-entitlements.plist")]
+            (spit tmp
+                  "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>com.apple.security.hypervisor</key>\n  <true/>\n</dict>\n</plist>\n")
+            (let [r (shell/sh "codesign" "--force" "--sign" "-" "--entitlements" tmp bin)]
+              (.delete (java.io.File. tmp))
+              (when-not (zero? (:exit r))
+                (throw (ex-info "codesign failed" {:stderr (:err r)}))))
+            :signed))))))

@@ -31,13 +31,17 @@
   dst)
 
 (defn cleanup!
-  "Remove a directory tree if it exists (no-op otherwise)."
+  "Remove a directory tree if it exists (no-op otherwise). Falls back to
+  sudo rm -rf when the plain rm hits a non-writable or root-owned entry — a
+  session rootfs's /home/sandbox is made non-writable by inject-authorized-keys!."
   [path]
   (let [f (java.io.File. path)]
     (when (.exists f)
       (let [r (shell/sh "rm" "-rf" "--" path)]
         (when-not (zero? (:exit r))
-          (throw (ex-info "rm -rf failed" {:path path :stderr (:err r)})))))
+          (let [r2 (shell/sh "sudo" "rm" "-rf" "--" path)]
+            (when-not (zero? (:exit r2))
+              (throw (ex-info "rm -rf failed" {:path path :stderr (:err r2)})))))))
     nil))
 
 (defn- copy-tree! [src dst]
@@ -122,6 +126,152 @@
           (throw (ex-info "chown after apk failed" {:stderr (:err c)}))))
       :ok)))
 
+;; -- package-manager-agnostic seeding ----------------------------------------
+;; jolt-microvm pulls ANY OCI image:tag (base! unpacks whatever jolt.oci
+;; fetch gives it); the only distro-specific part of the SSH path is seeding
+;; sshd + user packages. That seeding now dispatches on the image's own
+;; package manager, so debian/ubuntu (apt) and fedora/rhel (dnf/yum) work the
+;; same way alpine (apk) already did — no buildah/docker on the host.
+(defn chown-back!
+  "Chown a rootfs back to the invoking uid:gid after a root-run seed step, so
+  clone/snapshot/restore/cleanup need no sudo and the guest sshd still works
+  (the krun config passes -o StrictModes=no)."
+  [rootfs]
+  (let [uid (str/trim (:out (shell/sh "id" "-u")))
+        gid (str/trim (:out (shell/sh "id" "-g")))
+        c (shell/sh "sudo" "chown" "-R" (str uid ":" gid) rootfs)]
+    (when-not (zero? (:exit c))
+      (throw (ex-info "chown after seed failed" {:stderr (:err c)})))
+    :ok))
+
+(defn package-manager
+  "Detect a rootfs's native package manager: :apk, :apt, :dnf, :yum, :pacman,
+  or nil when the image ships none (e.g. distroless)."
+  [rootfs]
+  (cond
+    (.exists (java.io.File. (str rootfs "/sbin/apk"))) :apk
+    (.exists (java.io.File. (str rootfs "/usr/bin/apt-get"))) :apt
+    (.exists (java.io.File. (str rootfs "/usr/bin/dnf"))) :dnf
+    (.exists (java.io.File. (str rootfs "/usr/bin/yum"))) :yum
+    (.exists (java.io.File. (str rootfs "/usr/bin/pacman"))) :pacman
+    :else nil))
+
+(defn sshd-path
+  "Path to sshd inside a rootfs when it ships one, else nil."
+  [rootfs]
+  (some (fn [p] (when (.exists (java.io.File. (str rootfs p))) p))
+        ["/usr/sbin/sshd" "/usr/bin/sshd"]))
+
+(defn sshd-package
+  "The package that provides sshd under a given package manager, or nil."
+  [manager]
+  (case manager
+    :apk "openssh"
+    (:apt :dnf :yum) "openssh-server"
+    :pacman "openssh"
+    nil))
+
+(defn package-installed?
+  "True when pkg is recorded as installed in the rootfs's native package db.
+  manager is the (package-manager rootfs) result (passed in to avoid a rescan).
+  dnf/yum and pacman always report false — their installers are idempotent, so
+  the caller may re-run them."
+  [rootfs manager pkg]
+  (case manager
+    :apk (alpine-installed? rootfs pkg)
+    :apt (let [status (str rootfs "/var/lib/dpkg/status")]
+           (and (.exists (java.io.File. status))
+                (str/includes? (slurp status) (str "Package: " pkg "\n"))))
+    false))
+
+(defn install-apt-packages!
+  "Install packages into a debian/ubuntu rootfs via its own apt-get, chrooted
+  (no buildah/docker on the host). Stages a public resolv.conf and a policy-rc.d
+  that blocks service auto-start (a rootfs has no systemd); bind-mounts /dev and
+  mounts proc + sysfs so apt-key and dpkg triggers see real device nodes (the
+  extracted image's /dev/null is a plain file, which breaks apt-key); runs
+  apt-get update then install; unmounts; and chowns the result back to the
+  invoking user. Returns :ok."
+  [rootfs & packages]
+  (let [resolv (str rootfs "/etc/resolv.conf")
+        rf (java.io.File. resolv)
+        prd (str rootfs "/usr/sbin/policy-rc.d")
+        orig (when (and (.exists rf) (.isFile rf)) (slurp rf))
+        dev (str rootfs "/dev")
+        proc (str rootfs "/proc")
+        sys (str rootfs "/sys")]
+    (.mkdirs (java.io.File. (str rootfs "/usr/sbin")))
+    (doseq [d [dev proc sys]] (.mkdirs (java.io.File. d)))
+    ;; replace any resolv.conf (file or dangling symlink) with the host's so
+    ;; apt can resolve its mirrors inside the chroot
+    (when (or (.exists rf) (Files/isSymbolicLink (.toPath rf)))
+      (Files/deleteIfExists (.toPath rf)))
+    ;; public resolvers, not the host's (the host may use tailscale/
+    ;; systemd-resolved stub addresses that do not resolve inside the chroot)
+    (spit resolv "nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+    (spit prd "#!/bin/sh\nexit 101\n")
+    (.setExecutable (java.io.File. prd) true false)
+    (try
+      (doseq [argv [["sudo" "mount" "--bind" "/dev" dev]
+                    ["sudo" "mount" "-t" "proc" "proc" proc]
+                    ["sudo" "mount" "-t" "sysfs" "sysfs" sys]]]
+        (let [r (apply shell/sh argv)]
+          (when-not (zero? (:exit r))
+            (throw (ex-info "chroot mount failed" {:argv argv :stderr (:err r)})))))
+      ;; NOTE: no (apply shell/sh ... "update") here — apply spreads its last
+      ;; arg as a seq, and a string is a seq of chars, so "update" would split
+      ;; into u p d a t e. apply only below, where packages is a real list.
+      (let [upd (shell/sh "sudo" "chroot" rootfs "/usr/bin/apt-get" "update")]
+        (when-not (zero? (:exit upd))
+          (throw (ex-info "apt-get update failed"
+                          {:exit (:exit upd) :out (:out upd) :stderr (:err upd)})))
+        (let [ins (apply shell/sh "sudo" "chroot" rootfs "/usr/bin/apt-get"
+                         "install" "-y" "--no-install-recommends" packages)]
+          (when-not (zero? (:exit ins))
+            (throw (ex-info "apt-get install failed" {:stderr (:err ins)})))))
+      (finally
+        ;; unmount BEFORE chown-back!: the mounts shadow host /dev /proc /sys,
+        ;; and chowning them would chown the host's.
+        (shell/sh "sudo" "umount" sys)
+        (shell/sh "sudo" "umount" proc)
+        (shell/sh "sudo" "umount" dev)
+        (Files/deleteIfExists (.toPath rf))
+        (when orig (spit resolv orig))
+        (.delete (java.io.File. prd))))
+    ;; after unmount the chown is safe; it only runs on success
+    (chown-back! rootfs)))
+
+(defn install-dnf-packages!
+  "Install packages into a fedora/rhel-family rootfs via its own dnf/yum with
+  --installroot (no chroot, no buildah/docker). releasever is read from
+  /etc/os-release when present, then the result is chowned back. Returns :ok."
+  [rootfs & packages]
+  (let [manager (if (.exists (java.io.File. (str rootfs "/usr/bin/dnf"))) "dnf" "yum")
+        os-release (str rootfs "/etc/os-release")
+        releasever (when (.exists (java.io.File. os-release))
+                     (second (re-find #"(?m)^VERSION_ID=\"?([0-9][^\"]*)\"?" (slurp os-release))))
+        argv (vec (concat ["sudo" manager "--installroot" rootfs
+                           "--setopt=install_weak_deps=False" "--assumeyes"]
+                          (when releasever [(str "--releasever=" releasever)])
+                          ["install"] packages))
+        r (apply shell/sh argv)]
+    (when-not (zero? (:exit r))
+      (throw (ex-info (str manager " install failed") {:stderr (:err r)})))
+    (chown-back! rootfs)))
+
+(defn install-packages!
+  "Install packages into a rootfs using its own package manager (no
+  buildah/docker on the host). Dispatches on package-manager; apk/alpine, apt
+  (debian/ubuntu) and dnf/yum (fedora/rhel) are supported. Returns :ok."
+  [rootfs & packages]
+  (let [m (package-manager rootfs)]
+    (case m
+      :apk (apply install-alpine-packages! rootfs packages)
+      :apt (apply install-apt-packages! rootfs packages)
+      (:dnf :yum) (apply install-dnf-packages! rootfs packages)
+      (throw (ex-info "rootfs has no supported package manager"
+                      {:rootfs rootfs :manager m :supported [:apk :apt :dnf :yum]})))))
+
 (defn inject-sandbox-user!
   "Ensure the sandbox user + group exist in the rootfs passwd/group."
   [rootfs]
@@ -189,10 +339,15 @@
         ;; it would shadow that mount and `cd` to it fails (exit 2, empty out).
         dri-setup (when dri?
                     " && for d in /dev/dri/card* /dev/dri/renderD*; do [ -e \"$d\" ] && chmod 666 \"$d\"; done")
-        cmd (str "mount -t tmpfs tmpfs /run && mkdir -p /run/sshd"
-                 " && mount -t tmpfs -o mode=1777 tmpfs /tmp "
-                 " && mount -t tmpfs -o uid=0,gid=0,mode=0755 tmpfs /var/empty "
+        ;; raise the guest fd ceiling before sshd: nix + jolt + git over
+        ;; virtiofs transiently exceed alpine's default 1024 (EMFILE/Error 24)
+        cmd (str "ulimit -Hn 65536 2>/dev/null; ulimit -n 65536 2>/dev/null; "
+                 "mkdir -p /run /tmp /var/empty"
+                 " && mount -t tmpfs tmpfs /run"
+                 " && mkdir -p /run/sshd"
+                 " && mount -t tmpfs -o mode=1777 tmpfs /tmp"
+                 " && mount -t tmpfs -o uid=0,gid=0,mode=0755 tmpfs /var/empty"
                  (when (seq mount-cmds) (str " && " mount-cmds))
                  (or dri-setup "")
-                 " && exec " sshd " -D -e -o StrictModes=no")]
+                 " && exec " sshd " -D -e -o StrictModes=no -o UsePAM=no -o PasswordAuthentication=no -o UseDNS=no")]
     ["/bin/sh" "-c" cmd]))

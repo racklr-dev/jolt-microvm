@@ -19,8 +19,11 @@
 (def profiles
   "apk packages that make up each desktop profile (Alpine 3.20)."
   ;; xorg-server lives in the community repo (already enabled in the alpine base)
-  ;; and bundles the modesetting driver (p:xf86-video-modesetting).
-  {:x11     ["xorg-server" "openbox" "xterm" "font-noto" "font-misc-misc" "xeyes"]
+  ;; and bundles the modesetting driver (p:xf86-video-modesetting), but NOT
+  ;; the mesa DRI drivers — without them glamor can't init (dlopen
+  ;; swrast_dri.so fails) and the X server paints an all-black scanout. Add
+  ;; mesa-dri-gallium (swrast/kms_swrast/virtio_gpu DRI) so glamor renders.
+  {:x11     ["xorg-server" "openbox" "xterm" "font-noto" "font-misc-misc" "xeyes" "mesa-dri-gallium"]
    :wayland ["seatd" "sway" "swaybg" "xwayland" "foot" "font-dejavu"]})
 
 (defn profile
