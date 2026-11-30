@@ -34,6 +34,10 @@
 
 ;; -- auto-seed ----------------------------------------------------------------
 
+;; stop! is defined below start! (it needs the VM record + the ssh/net/rootfs
+;; modules); declare it up front so the shutdown hook in start! can reference it.
+(declare stop!)
+
 (defn start!
   "Boot a microVM from an OCI image and wait for sshd. Auto-seeds sshd (and
   any :packages) into the cached base via the image's own package manager on
@@ -184,7 +188,16 @@
                                       (< attempt 3))
                                (boot-attempt (inc attempt))
                                (throw e))))))]
-    (boot-attempt 1)))
+    (let [vm (boot-attempt 1)]
+      ;; A SIGTERM/SIGINT (Ctrl-C) that bypasses the caller's own stop! would
+      ;; orphan the runner + its detached dnsmasq + tap + rootfs (the faraday
+      ;; #509b7cac leak: 190 dnsmasq + 7 taps + 4GB of session rootfs across
+      ;; unclean shutdowns). Register a shutdown hook so the VM is torn down
+      ;; even when the parent dies without a clean stop!; SIGKILL still cannot
+      ;; be caught, which the startup reaper in net-up! covers as a safety net.
+      (.addShutdownHook (Runtime/getRuntime)
+                        (Thread. (fn [] (try (#'stop! vm) (catch Exception _ nil)))))
+      vm)))
 
 ;; -- keyboard injection ------------------------------------------------------
 ;; The runner process owns the virtio-input device (send-event! lives there);

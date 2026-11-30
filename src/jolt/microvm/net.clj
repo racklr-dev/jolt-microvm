@@ -48,6 +48,40 @@
                 "ip route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i==\"dev\"){print $(i+1); exit}}'")
       :out str/trim))
 
+(defn- pid-alive?
+  "True when a process with this pid still exists on the host (/proc/<pid>)."
+  [pid]
+  (boolean
+   (and pid
+        (try
+          (let [n (Long/parseLong (str pid))]
+            (and (pos? n) (.exists (java.io.File. (str "/proc/" n)))))
+          (catch Exception _ false)))))
+
+(defn- reap-orphans!
+  "Clean up dnsmasq + TAP left behind by a prior start! whose stop! never ran
+  (SIGKILL/Ctrl-C/crash). Every boot writes dnsmasq-<N>.pid; a pid whose
+  process is gone means an orphaned DHCP server and tap jolt<N>. Remove the
+  dnsmasq files and the tap so the subnet/seq space and tap don't leak, and a
+  fresh boot gets a clean network. Cheap and idempotent; leaves live VMs
+  (alive pids) alone."
+  [cache-dir]
+  (when-let [dir (java.io.File. cache-dir)]
+    (when (.isDirectory dir)
+      (doseq [f (.listFiles dir)
+              :let [nm (.getName f)]
+              :when (and (str/starts-with? nm "dnsmasq-")
+                         (str/ends-with? nm ".pid"))]
+        (let [seq (second (re-matches #"dnsmasq-(\d+)\.pid" nm))
+              pid (try (some-> (slurp (str f)) str/trim not-empty)
+                       (catch Exception _ nil))]
+          (when (and seq (not (pid-alive? pid)))
+            (doseq [ext ["conf" "pid" "leases" "log"]]
+              (let [g (java.io.File. (str cache-dir "/dnsmasq-" seq "." ext))]
+                (when (.exists g) (try (.delete g) (catch Exception _ nil)))))
+            (masq/tap-delete! (str "jolt" seq)))))))
+  :reaped)
+
 (defn net-up! [cache-dir & {:keys [egress]}]
   "Create one VM's own TAP + dnsmasq on its own /24 subnet (10.44.<n>.1/24),
   so concurrent start! calls multiplex without fighting over a shared device.
@@ -55,7 +89,8 @@
   default-deny nftables (:allow-ports, default [80 443]) and NAT masquerade.
   Returns {:tap :mac-str :mac-bytes :lease-file :pid-file} plus teardown keys."
   (locking net-lock
-    (let [seq (next-net-seq!)
+    (let [_ (reap-orphans! cache-dir)
+          seq (next-net-seq!)
           tap (str "jolt" seq)
           host-ip (format "10.44.%d.1" seq)
           host-cidr (str host-ip "/24")

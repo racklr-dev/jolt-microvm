@@ -30,13 +30,22 @@
       "/tmp/libkrun/target/release/krun-init"))
 
 (defn prlimit-nofile-argv
-  "Raise the runner process's host-side file descriptor soft limit on Linux.
-  libkrun's virtio-fs opens host files on behalf of the guest, and a desktop's
-  shared-library graph can exceed the common 1024 soft limit."
-  []
+  "Raise the runner process's host-side fd soft+hard limit on Linux. libkrun's
+  virtio-fs passthrough keeps one O_PATH fd per inode the guest has cached
+  (the passthrough design, needed for race-free openat), and the guest's inode
+  cache is bounded by guest RAM (~1 inode per KiB), so a nix-store-heavy guest
+  can hold hundreds of thousands of inodes — the old fixed 65536 was exactly
+  the faraday #509b7cac EMFILE failure (the runner hit 65,531/65,536 and the
+  guest died with 'Too many open files'). Size the limit to the guest memory
+  (2 fds/KiB over the ~1-inode/KiB estimate, min 65536) and cap the hard side
+  at the inherited limit (524288 on systemd; raising it further needs
+  CAP_SYS_RESOURCE)."
+  [memory-mib]
   (when (str/starts-with? (str/lower-case (or (System/getProperty "os.name") "")) "linux")
     (when-let [p (which "prlimit")]
-      [p "--nofile=65536:65536" "--"])))
+      (let [want (max 65536 (* (or memory-mib 512) 2048))
+            limit (min want 524288)]
+        [p (str "--nofile=" limit ":524288") "--"]))))
 
 (def ^:private macos?
   (str/starts-with?

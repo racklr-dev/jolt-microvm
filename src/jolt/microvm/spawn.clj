@@ -7,7 +7,7 @@
   (:import [java.io File]))
 
 (defn spawn-runner! [project-dir config]
-  (let [pb (ProcessBuilder. (vec (concat (host/prlimit-nofile-argv)
+  (let [pb (ProcessBuilder. (vec (concat (host/prlimit-nofile-argv (get config "memory_mib"))
                                           [(host/jolt-bin) "run" "-m" "jolt.microvm.runner" (json/write-str config)])))
         _ (.directory pb (File. project-dir))
         env (.environment pb)
