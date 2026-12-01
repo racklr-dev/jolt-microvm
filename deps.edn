@@ -12,10 +12,10 @@
          :git/sha "7b9874f3e0302b03e28713531e1ad73a796deef6"}
         jolt-lang/jolt-libkrun
         {:git/url "https://github.com/racklr-dev/jolt-libkrun"
-         :git/sha "ce3dcfb806eb7ffc20cedc49cd309fddf5408299"}
+         :git/sha "9063772112ffac7b137a9a1bcf937d4a2c392bdf"}
         jolt-lang/jolt-framebuffer
         {:git/url "https://github.com/racklr-dev/jolt-framebuffer"
-         :git/sha "82c9e464fd07ed5e17f59cd88cee3d10cf2ef003"}
+         :git/sha "ef7360a6a7fe305b1e1cfc663ef999849698c2e1"}
         jolt-lang/jolt-pty
         {:git/url "https://github.com/racklr-dev/jolt-pty"
          :git/sha "5c0c045ddf8e10b341ffe42efefa894db1545ebe"}
