@@ -14,16 +14,20 @@
             [clojure.data.json :as json]
             [clojure.string :as str]))
 
-(defn- ppm-sink
-  "Return a display sink that writes each frame to `path` as a P6 binary PPM.
-  Write a sibling tmp file then atomically rename it over the target, so a
-  concurrent reader sees either the previous complete frame or the new one."
+(defn- raw-sink
+  "Return a display sink that writes each frame to `path` as RAW packed pixels
+  (BGRA or RGBA, the ->frame-file-bytes wire format) plus the damage rect, so
+  the host uploads only the changed region. The common 32bpp formats
+  (b8g8r8a8/b8g8r8x8 -> BGRA, r8g8b8a8/r8g8b8x8 -> RGBA) are written verbatim
+  (zero conversion); the rare X/A-first formats decode to RGBA."
   [path]
   (let [p   (java.nio.file.Paths/get path (into-array String []))
         tmp (java.nio.file.Paths/get (str path ".tmp") (into-array String []))]
-    (fn [frame]
-      (let [bytes (fb/->ppm-bytes (fb/rgba frame))]
-        (java.nio.file.Files/write tmp bytes (into-array java.nio.file.OpenOption []))
+    (fn [{:keys [damage] :as frame}]
+      (let [px  (:bytes (fb/rgba frame))  ; decode packed -> RGBA (GL_BGRA upload is unreliable on GLES)
+            out (fb/->frame-file-bytes {:width (:width frame) :height (:height frame)
+                                        :fmt 1 :bytes px :damage damage})]
+        (java.nio.file.Files/write tmp out (into-array java.nio.file.OpenOption []))
         (java.nio.file.Files/move tmp p
           (into-array java.nio.file.CopyOption
                       [java.nio.file.StandardCopyOption/REPLACE_EXISTING]))))))
@@ -76,13 +80,13 @@
                   {:width (int (get display-cfg "width" 1280))
                    :height (int (get display-cfg "height" 720))
                    :virgl-flags (int (get display-cfg "virgl-flags" 128)) ; 128 = NO_VIRGL (pure 2D scanout)
-                   :sink (ppm-sink (get display-cfg "path"))})
+                   :sink (raw-sink (get display-cfg "path"))})
         keyboard-path (get-in cfg ["keyboard" "path"])
         mouse-cfg (get cfg "mouse")
         mouse-path (get mouse-cfg "path")
         stop? (atom false)
         _ (when keyboard-path (poll-input! keyboard-path input/send-event! stop?))
-        _ (when mouse-path (poll-input! mouse-path input/send-touch-event! stop?))]
+        _ (when mouse-path (poll-input! mouse-path input/send-mouse-event! stop?))]
     (try
       (krun/boot! {:rootfs rootfs :cpus cpus :memory-mib memory-mib
                    :mounts mounts :net-taps net-taps :exec exec :dhcp dhcp

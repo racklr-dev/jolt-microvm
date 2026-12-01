@@ -23,7 +23,11 @@
   ;; the mesa DRI drivers — without them glamor can't init (dlopen
   ;; swrast_dri.so fails) and the X server paints an all-black scanout. Add
   ;; mesa-dri-gallium (swrast/kms_swrast/virtio_gpu DRI) so glamor renders.
-  {:x11     ["xorg-server" "openbox" "xterm" "font-noto" "font-misc-misc" "xeyes" "mesa-dri-gallium"]
+  ;; xf86-input-libinput is the X input driver (keyboard + pointer); without it
+  ;; Xorg has no input driver and the virtio-input keyboard/touchscreen never
+  ;; reach xterm/openbox (the devices enumerate in the kernel, but nothing
+  ;; consumes them). It is what Alpine's setup-xorg-base installs.
+  {:x11     ["xorg-server" "xf86-input-libinput" "libinput" "eudev" "openbox" "xterm" "font-noto" "font-misc-misc" "xeyes" "mesa-dri-gallium"]
    :wayland ["seatd" "sway" "swaybg" "xwayland" "foot" "font-dejavu"]})
 
 (defn profile
@@ -35,6 +39,12 @@
 (def ^:private x11-script
   "mkdir -p /tmp/.X11-unix
 chmod 1777 /tmp/.X11-unix
+# Enumerate input devices for Xorg's config/udev backend. The virtio-input
+# keyboard/touchscreen land in /dev/input/event*, but Xorg only sees them when
+# udevd is running (busybox mdev is not enough). Start it, re-trigger, settle.
+udevd --daemon 2>/dev/null || true
+udevadm trigger 2>/dev/null || true
+udevadm settle --timeout=5 2>/dev/null || true
 setsid /usr/libexec/Xorg :0 -noreset -novtswitch -nolisten tcp -logfile /tmp/Xorg.0.log >/tmp/xorg.log 2>&1 &
 i=0
 while [ $i -lt 30 ]; do [ -S /tmp/.X11-unix/X0 ] && break; sleep 1; i=$((i+1)); done
