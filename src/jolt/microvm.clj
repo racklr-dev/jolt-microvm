@@ -91,14 +91,17 @@
     :cpus :memory-mib :ssh-port (0 = ephemeral)
     :project-dir dir whose deps.edn provides jolt-microvm + deps
   Returns a VM record."
-  [{:keys [image workspace cache-dir cpus memory-mib project-dir packages mounts arch writable-home? workspace-guest nix-flake egress x11? tcp-forward? display keyboard mouse] :as opts}]
+  [{:keys [image workspace cache-dir cpus memory-mib project-dir packages mounts arch writable-home? workspace-guest nix-flake egress x11? tcp-forward? display keyboard mouse on-progress] :as opts}]
   (preflight/check-or-throw!)
-  (let [cache-dir (or cache-dir (str (System/getProperty "user.home") "/.cache/jolt-microvm"))
+  (let [progress! (fn [stage] (when on-progress (on-progress stage)))
+        cache-dir (or cache-dir (str (System/getProperty "user.home") "/.cache/jolt-microvm"))
         declared (when project-dir (guest-deps/guest-deps project-dir))
         _ (seed/ensure-base! image cache-dir (distinct (concat packages (:apk declared))) arch)
+        _ (progress! :seed)
         nix-resolved (when nix-flake (nix/resolve! nix-flake cache-dir (or workspace (System/getProperty "user.dir"))))
         nix-mount (when nix-resolved {:tag "nix-store" :host "/nix/store" :guest "/nix/store" :readonly? true})
         rootfs (rootfs/prepare! image cache-dir arch)
+        _ (progress! :rootfs)
         _ (when nix-resolved
             (.mkdirs (File. (str rootfs "/etc/jolt")))
             (spit (str rootfs "/etc/jolt/dev-env.sh") (:env-script nix-resolved)))
@@ -155,6 +158,7 @@
         exec-cmd (rootfs/sshd-exec-command mounts :dri? (boolean display))
         boot-attempt (fn boot-attempt [attempt]
                        (let [net (net/net-up! cache-dir :egress egress)
+                             _ (progress! :net)
                              cfg {"rootfs_path" rootfs
                                   "cpus" (or cpus 2)
                                   "memory_mib" (or memory-mib 512)
@@ -174,10 +178,13 @@
                                             {"path" (:path mouse-cfg)
                                              "width" (:width mouse-cfg)
                                              "height" (:height mouse-cfg)})}
-                             proc (spawn/spawn-runner! project-dir cfg)]
+                             proc (spawn/spawn-runner! project-dir cfg)
+                             _ (progress! :runner)]
                          (try
                            (let [ip (masq/wait-lease (:lease-file net) (:mac-str net) 60000)
-                                 _ (net/wait-for-tcp! ip 22 30000)]
+                                 _ (progress! :dhcp)
+                                 _ (net/wait-for-tcp! ip 22 90000)
+                                 _ (progress! :ssh)]
                              (->VM image cache-dir rootfs ip (:private-key-path ephemeral) (:public-key host)
                                    proc ws opts mounts (:tap net) (:mac-str net) (:lease-file net) (:pid-file net)
                                    (:table net) (:subnet net) (:egress-iface net)
@@ -200,6 +207,7 @@
       ;; be caught, which the startup reaper in net-up! covers as a safety net.
       (.addShutdownHook (Runtime/getRuntime)
                         (Thread. (fn [] (try (#'stop! vm) (catch Exception _ nil)))))
+      (progress! :ready)
       vm)))
 
 ;; -- keyboard injection ------------------------------------------------------
