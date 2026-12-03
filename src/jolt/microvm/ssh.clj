@@ -44,6 +44,20 @@
           (recur))))
     (String. (.toByteArray baos) "UTF-8")))
 
+(defn drain-reader!
+  "drain! on a daemon Java thread, as a promise. `future` is deliberately
+  avoided: jolt's future pool runs on fibers, and deref'ing one from an
+  ensemble actor's fiber parks the fiber while its carrier holds a counted
+  lock (\"a fiber cannot leave the CPU while its carrier holds a counted
+  lock\") — a daemon thread + promise deref-with-timeout does not."
+  [in]
+  (let [p (promise)]
+    (doto (Thread. (fn [] (try (deliver p (drain! in))
+                               (catch Throwable _ (deliver p "")))))
+      (.setDaemon true)
+      (.start))
+    p))
+
 (defn known-hosts-path!
   "Write a one-off known_hosts pinning the guest host key to host:22."
   [host host-public-key]
@@ -79,8 +93,8 @@
                                             (ssh-mux-args user host)
                                             [(str user "@" host) command]))
             proc (.start (ProcessBuilder. argv))
-            out (future (drain! (.getInputStream proc)))
-            err (future (drain! (.getErrorStream proc)))]
+            out (drain-reader! (.getInputStream proc))
+            err (drain-reader! (.getErrorStream proc))]
         (loop [deadline (+ (System/currentTimeMillis) timeout-ms)]
           (if (.waitFor proc interrupt-poll-ms java.util.concurrent.TimeUnit/MILLISECONDS)
             (let [r {:stdout @out :stderr @err :exit (.exitValue proc)}]
