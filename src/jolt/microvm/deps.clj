@@ -19,14 +19,14 @@
   (let [slug (str/replace url #"[:/]" "_")
         f (File. (str (System/getProperty "user.home") "/.jolt/gitlibs/" slug "/" sha "/deps.edn"))]
     (when (.isFile f)
-      (edn/read-string (slurp f)))))
+      (binding [*read-eval* false] (read-string (slurp f))))))
 
 (defn guest-deps
   "Reconcile :jolt/guest-deps across project-dir's deps.edn and every
   transitive git dependency's deps.edn. Returns {:shared-libs [...] :apk [...]}
   deduped in stable order (project first, then dependency order)."
   [project-dir]
-  (let [project-edn (edn/read-string (slurp (str project-dir "/deps.edn")))
+  (let [project-edn (binding [*read-eval* false] (read-string (slurp (str project-dir "/deps.edn"))))
         r (deps/resolve-deps (:deps project-edn) project-dir)
         edns (into [[:project project-edn]]
                    (keep (fn [[lib coord]]
