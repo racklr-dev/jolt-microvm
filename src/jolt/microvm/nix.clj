@@ -6,7 +6,8 @@
 ;; /nix/store, so no guest glibc is needed.
 (ns jolt.microvm.nix
   (:require [clojure.java.shell :as shell]
-            [clojure.string :as str])
+            [clojure.string :as str]
+            [jolt.microvm.nix-paths :as nix-paths])
   (:import [java.io File]
            [java.security MessageDigest]
            [java.nio.file Files StandardCopyOption]))
@@ -38,6 +39,14 @@
   (let [r (shell/sh "sh" "-c" (str "command -v " cmd " 2>/dev/null || true"))]
     (let [p (str/trim (:out r))]
       (when (seq p) p))))
+
+(defn- find-nix
+  "Absolute path of the nix binary: PATH first (command -v), then the standard
+  profile locations, so a process launched from a shell that has not sourced
+  ~/.nix-profile still resolves the devShell."
+  []
+  (or (which "nix")
+      (some #(when (.isFile (File. %)) %) (nix-paths/nix-candidates (System/getProperty "user.home")))))
 
 (defn- sane-tmpdir*
   "Given a TMPDIR candidate, return it when it exists and is writable, else /tmp."
@@ -75,9 +84,9 @@
   needs the cache dir cleared (or a different ref). Throws ex-info with the
   nix stderr on failure."
   [ref cache-dir flake-dir]
-  (let [nix-bin (which "nix")]
+  (let [nix-bin (find-nix)]
     (when-not nix-bin
-      (throw (ex-info ":nix-flake needs nix on the host PATH (install nix or clear :nix-flake)"
+      (throw (ex-info ":nix-flake needs nix installed (not found on PATH or in the standard nix profiles)"
                       {:ref ref})))
     (let [system (nix-system)
           key (sha256-hex (str ref "\u0000" system "\u0000" (or flake-dir "")))

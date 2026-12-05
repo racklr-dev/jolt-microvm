@@ -3,6 +3,7 @@
 (ns jolt.bdd.steps
   (:require [clojure.string :as str]
             [jolt.microvm.nofile :as n]
+            [jolt.microvm.nix-paths :as nix-paths]
             [jolt.microvm.teardown :as t]
             [jolt.microvm.spawn-cmd :as sc]
             [jolt.gherkin :as g]))
@@ -28,7 +29,13 @@
    [#"^Then the runner argv starts with setsid$"
     (fn []
       (assert! (= "setsid" (first (sc/runner-argv "/usr/bin/jolt" [] "{}")))
-               "runner argv does not start with setsid"))]])
+               "runner argv does not start with setsid"))]
+   [#"^Then the nix candidate for home (.+) is (first|last) at (.+)$"
+    (fn [home pos path]
+      (let [cands (nix-paths/nix-candidates home)
+            got (case pos "first" (first cands) "last" (last cands))]
+        (assert! (= path got)
+                 (str "nix candidate mismatch: " got))))]])
 
 (defn- any-kw [s]
   (str/replace s #"^\^(Given|When|Then) " "^(?:Given|When|Then|And) "))
