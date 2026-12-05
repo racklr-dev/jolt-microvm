@@ -4,6 +4,7 @@
   (:require [clojure.string :as str]
             [jolt.microvm.nofile :as n]
             [jolt.microvm.teardown :as t]
+            [jolt.microvm.spawn-cmd :as sc]
             [jolt.gherkin :as g]))
 
 (def pending! g/pending!)
@@ -23,7 +24,11 @@
    [#"^Then teardown at (.+) ms is (.+)$"
     (fn [ms phase]
       (assert! (= (keyword phase) (t/escalation-phase (Long/parseLong ms) 2000 200))
-               (str "teardown phase mismatch")))]])
+               (str "teardown phase mismatch")))]
+   [#"^Then the runner argv starts with setsid$"
+    (fn []
+      (assert! (= "setsid" (first (sc/runner-argv "/usr/bin/jolt" [] "{}")))
+               "runner argv does not start with setsid"))]])
 
 (defn- any-kw [s]
   (str/replace s #"^\^(Given|When|Then) " "^(?:Given|When|Then|And) "))

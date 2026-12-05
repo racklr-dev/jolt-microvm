@@ -3,12 +3,14 @@
 ;; runner is a separate process so the display/input sinks live in one place.
 (ns jolt.microvm.spawn
   (:require [jolt.microvm.host :as host]
+            [jolt.microvm.spawn-cmd :as spawn-cmd]
             [clojure.data.json :as json])
   (:import [java.io File]))
 
 (defn spawn-runner! [project-dir config]
-  (let [pb (ProcessBuilder. (vec (concat (host/prlimit-nofile-argv (get config "memory_mib"))
-                                          [(host/jolt-bin) "run" "-m" "jolt.microvm.runner" (json/write-str config)])))
+  (let [pb (ProcessBuilder. (spawn-cmd/runner-argv (host/jolt-bin)
+                                                  (host/prlimit-nofile-argv (get config "memory_mib"))
+                                                  (json/write-str config)))
         _ (.directory pb (File. project-dir))
         env (.environment pb)
         _ (.put env "JOLT_SKIP_MIN_VERSION" "1")
