@@ -18,6 +18,7 @@
             [jolt.microvm.keys :as keys]
             [jolt.microvm.rootfs :as rootfs]
             [jolt.microvm.nix :as nix]
+            [jolt.microvm.guest-env :as guest-env]
             [jolt.microvm.deps :as guest-deps]
             [jolt.tapmasq :as masq]
             [clojure.string :as str])
@@ -112,9 +113,7 @@
         _ (when (and nix-resolved (:path nix-resolved))
             (.mkdirs (File. (str rootfs "/etc/profile.d")))
             (spit (str rootfs "/etc/profile.d/jolt-dev-env.sh")
-                  (str "export PATH=" (:path nix-resolved) "${PATH:+:$PATH}\n"
-                       (when (:ld-library-path nix-resolved)
-                         (str "export LD_LIBRARY_PATH=" (:ld-library-path nix-resolved) "${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\n")))))
+                  (guest-env/guest-login-env (:path nix-resolved))))
         ws (or workspace (str rootfs "/workspace"))
         _ (.mkdirs (File. ws))
         mounts (mounts/normalize-mounts ws mounts workspace-guest (when nix-mount [nix-mount]))

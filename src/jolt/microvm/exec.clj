@@ -29,7 +29,7 @@
     (if-let [nix (:nix vm)]
       (let [env (if (:path nix)
                   (str "export PATH=" (shq (:path nix)) ":/bin:/usr/bin")
-                  (str "source /etc/jolt/dev-env.sh"))]
+                  (str "source /etc/jolt/dev-env.sh && unset LD_LIBRARY_PATH"))]
         (str (:bash nix) " -c "
              (shq (str env " && cd " (shq cwd) " && " command))))
       (str "cd " cwd " && " command))))

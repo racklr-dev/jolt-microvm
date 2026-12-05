@@ -3,6 +3,7 @@
 (ns jolt.bdd.steps
   (:require [clojure.string :as str]
             [jolt.microvm.nofile :as n]
+            [jolt.microvm.guest-env :as guest-env]
             [jolt.microvm.nix-paths :as nix-paths]
             [jolt.microvm.teardown :as t]
             [jolt.microvm.spawn-cmd :as sc]
@@ -35,7 +36,11 @@
       (let [cands (nix-paths/nix-candidates home)
             got (case pos "first" (first cands) "last" (last cands))]
         (assert! (= path got)
-                 (str "nix candidate mismatch: " got))))]])
+                 (str "nix candidate mismatch: " got))))]
+   [#"^Then the guest login env for (.+) omits LD_LIBRARY_PATH$"
+    (fn [path]
+      (assert! (not (str/includes? (guest-env/guest-login-env path) "LD_LIBRARY_PATH"))
+               (str "guest login env leaked LD_LIBRARY_PATH: " (guest-env/guest-login-env path))))]])
 
 (defn- any-kw [s]
   (str/replace s #"^\^(Given|When|Then) " "^(?:Given|When|Then|And) "))
