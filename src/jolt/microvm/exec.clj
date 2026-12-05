@@ -28,9 +28,7 @@
   (let [cwd (or cwd (get-in vm [:opts :workspace-guest]) "/workspace")]
     (if-let [nix (:nix vm)]
       (let [env (if (:path nix)
-                  (str "export PATH=" (shq (:path nix)) ":/bin:/usr/bin"
-                       (when (:ld-library-path nix)
-                         (str " && export LD_LIBRARY_PATH=" (shq (:ld-library-path nix)))))
+                  (str "export PATH=" (shq (:path nix)) ":/bin:/usr/bin")
                   (str "source /etc/jolt/dev-env.sh"))]
         (str (:bash nix) " -c "
              (shq (str env " && cd " (shq cwd) " && " command))))
