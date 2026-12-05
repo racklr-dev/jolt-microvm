@@ -4,7 +4,8 @@
 ;; exec and core; kept in one leaf module so host facts have one home.
 (ns jolt.microvm.host
   (:require [clojure.java.shell :as shell]
-            [clojure.string :as str]))
+            [clojure.string :as str]
+            [jolt.microvm.nofile :as nofile]))
 
 (defn which
   "Absolute path of a command on PATH, or nil."
@@ -43,8 +44,7 @@
   [memory-mib]
   (when (str/starts-with? (str/lower-case (or (System/getProperty "os.name") "")) "linux")
     (when-let [p (which "prlimit")]
-      (let [want (max 65536 (* (or memory-mib 512) 2048))
-            limit (min want 524288)]
+      (let [limit (nofile/nofile-limit memory-mib)]
         [p (str "--nofile=" limit ":524288") "--"]))))
 
 (def ^:private macos?

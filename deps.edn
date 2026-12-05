@@ -24,6 +24,19 @@
          :git/sha "6cc6032504762c4b4867278e502421e96bd10cd8"}
         jolt-lang/jolt-tapmasq
         {:git/url "https://github.com/racklr-dev/jolt-tapmasq"
-         :git/sha "c8aba78cfee0e163dd095c467bd7c7266516ab99"}}
+         :git/sha "c8aba78cfee0e163dd095c467bd7c7266516ab99"}
 
- :tasks {test "jolt run test/jolt/check_test.clj"}}
+        jlt-commons/writ
+        {:git/url "https://github.com/jlt-commons/writ"
+         :git/sha "4619c7a8144b4214072f47a5cec1f15579acabe7"}
+
+        racklr-dev/jolt-gherkin
+        {:git/url "https://github.com/racklr-dev/jolt-gherkin"
+         :git/sha "b05faee3c4e9770f91510db421f86d0049ce8733"}}
+
+ :aliases {:spec {:extra-paths ["test"] :main-opts ["-m" "jolt.bdd.run" "spec"]}
+           :check {:extra-paths ["test"] :main-opts ["-m" "jolt.bdd.check" "spec"]}}
+
+ :tasks {test "jolt run test/jolt/check_test.clj"
+         spec "jolt -M:spec"
+         check "jolt -M:check"}}
