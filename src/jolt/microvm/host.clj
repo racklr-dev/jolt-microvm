@@ -30,6 +30,22 @@
   (or (System/getenv "JOLT_LIBKRUN_INIT")
       "/tmp/libkrun/target/release/krun-init"))
 
+(defn- inherited-nofile-hard
+  "The process's inherited hard nofile limit from /proc/self/limits, or the cap
+  when it can't be read. A container often caps this below 524288; raising the
+  hard side past it needs CAP_SYS_RESOURCE, so prlimit must not ask for more."
+  []
+  (try
+    (->> (slurp "/proc/self/limits")
+         (str/split-lines)
+         (filter #(str/starts-with? % "Max open files"))
+         first
+         (str/split #"\\s+")
+         (remove str/blank?)
+         (nth 4)
+         (parse-long))
+    (catch Throwable _ nofile/cap-limit)))
+
 (defn prlimit-nofile-argv
   "Raise the runner process's host-side fd soft+hard limit on Linux. libkrun's
   virtio-fs passthrough keeps one O_PATH fd per inode the guest has cached
@@ -37,15 +53,16 @@
   cache is bounded by guest RAM (~1 inode per KiB), so a nix-store-heavy guest
   can hold hundreds of thousands of inodes — the old fixed 65536 was exactly
   the faraday #509b7cac EMFILE failure (the runner hit 65,531/65,536 and the
-  guest died with 'Too many open files'). Size the limit to the guest memory
-  (2 fds/KiB over the ~1-inode/KiB estimate, min 65536) and cap the hard side
-  at the inherited limit (524288 on systemd; raising it further needs
-  CAP_SYS_RESOURCE)."
-  [memory-mib]
+  guest died with 'Too many open files'). Size the soft limit to the guest
+  memory (2 fds/KiB, min 65536) and cap the hard side at the inherited limit
+  (never hard-coded; a container caps it below 524288 and raising it needs
+  CAP_SYS_RESOURCE). Callers can pass :nofile-soft / :nofile-hard to override."
+  [memory-mib & {:keys [nofile-soft nofile-hard]}]
   (when (str/starts-with? (str/lower-case (or (System/getProperty "os.name") "")) "linux")
     (when-let [p (which "prlimit")]
-      (let [limit (nofile/nofile-limit memory-mib)]
-        [p (str "--nofile=" limit ":524288") "--"]))))
+      (let [hard (min (or nofile-hard nofile/cap-limit) (inherited-nofile-hard))
+            soft (min (or nofile-soft (nofile/nofile-limit memory-mib)) hard)]
+        [p (str "--nofile=" soft ":" hard) "--"]))))
 
 (def ^:private macos?
   (str/starts-with?
