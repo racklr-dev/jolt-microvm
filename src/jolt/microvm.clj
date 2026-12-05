@@ -219,8 +219,11 @@
 (defn stop!
   "Shut down the VM: graceful SSH poweroff, then destroy the runner process."
   [vm]
+  ;; graceful poweroff is best-effort and BOUNDED (see jolt.microvm.teardown/
+  ;; escalation-phase): the default 5-minute ssh timeout would freeze a Ctrl-C
+  ;; shutdown here, so cap it at 2s and escalate to destroy below.
   (try
-    (ssh/ssh-exec (:ip vm) (:private-key-path vm) (:host-public-key vm) "poweroff -f")
+    (ssh/ssh-exec (:ip vm) (:private-key-path vm) (:host-public-key vm) "poweroff -f" :timeout-ms 2000)
     (catch Exception _ nil))
   (Thread/sleep 1000)
   (when (.isAlive (:process vm))

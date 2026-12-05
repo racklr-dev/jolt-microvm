@@ -9,7 +9,9 @@
         writ-ok? (every? (fn [[_ r]] (:ok r)) writ)
         test-ok? (every? (fn [[_ s]] (zero? (+ (:fail s 0) (:error s 0)))) test)]
     (doseq [[ns r] writ]
-      (println (str "writ " ns " " (if (:ok r) "ok" "FAIL"))))
+      (println (str "writ " ns " " (if (:ok r) "ok" "FAIL")))
+      (when-not (:ok r)
+        (println "  " (:message r))))
     (doseq [[v s] test]
       (println (str "test " v " " (if (zero? (+ (:fail s 0) (:error s 0))) "ok" "FAIL"))))
     (when-not (and writ-ok? test-ok?)

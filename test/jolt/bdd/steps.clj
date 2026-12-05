@@ -3,6 +3,7 @@
 (ns jolt.bdd.steps
   (:require [clojure.string :as str]
             [jolt.microvm.nofile :as n]
+            [jolt.microvm.teardown :as t]
             [jolt.gherkin :as g]))
 
 (def pending! g/pending!)
@@ -18,7 +19,11 @@
    [#"^Then the fd limit for (.+) MiB is (.+)$"
     (fn [mib want]
       (assert! (= (Long/parseLong want) (n/nofile-limit (Long/parseLong mib)))
-               (str "fd limit mismatch")))]])
+               (str "fd limit mismatch")))]
+   [#"^Then teardown at (.+) ms is (.+)$"
+    (fn [ms phase]
+      (assert! (= (keyword phase) (t/escalation-phase (Long/parseLong ms) 2000 200))
+               (str "teardown phase mismatch")))]])
 
 (defn- any-kw [s]
   (str/replace s #"^\^(Given|When|Then) " "^(?:Given|When|Then|And) "))
