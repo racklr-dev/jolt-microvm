@@ -30,20 +30,24 @@
   (or (System/getenv "JOLT_LIBKRUN_INIT")
       "/tmp/libkrun/target/release/krun-init"))
 
+(defn- parse-nofile-hard
+  "Pure: the hard nofile limit parsed from /proc/self/limits text. The 'Max
+  open files' line is 'Max open files  SOFT  HARD  files', so the hard limit
+  is the 5th whitespace token (index 4)."
+  [limits-text]
+  (let [line (->> (str/split-lines limits-text)
+                  (filter #(str/starts-with? % "Max open files"))
+                  first)
+        tokens (remove str/blank? (str/split line #"\s+"))]
+    (parse-long (nth tokens 4))))
+
 (defn- inherited-nofile-hard
   "The process's inherited hard nofile limit from /proc/self/limits, or the cap
   when it can't be read. A container often caps this below 524288; raising the
   hard side past it needs CAP_SYS_RESOURCE, so prlimit must not ask for more."
   []
   (try
-    (->> (slurp "/proc/self/limits")
-         (str/split-lines)
-         (filter #(str/starts-with? % "Max open files"))
-         first
-         (str/split #"\\s+")
-         (remove str/blank?)
-         (nth 4)
-         (parse-long))
+    (parse-nofile-hard (slurp "/proc/self/limits"))
     (catch Throwable _ nofile/cap-limit)))
 
 (defn prlimit-nofile-argv
