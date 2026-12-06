@@ -4,6 +4,7 @@
   (:require [clojure.string :as str]
             [jolt.microvm.nofile :as n]
             [jolt.microvm.guest-env :as guest-env]
+            [jolt.tapmasq.config :as cfg]
             [jolt.microvm.nix-paths :as nix-paths]
             [jolt.microvm.teardown :as t]
             [jolt.microvm.spawn-cmd :as sc]
@@ -40,7 +41,16 @@
    [#"^Then the guest login env for (.+) omits LD_LIBRARY_PATH$"
     (fn [path]
       (assert! (not (str/includes? (guest-env/guest-login-env path) "LD_LIBRARY_PATH"))
-               (str "guest login env leaked LD_LIBRARY_PATH: " (guest-env/guest-login-env path))))]])
+               (str "guest login env leaked LD_LIBRARY_PATH: " (guest-env/guest-login-env path))))]
+   [#"^Then the dnsmasq config for (.+) forwards it and sinkholes the rest$"
+    (fn [domain]
+      (let [c (cfg/dnsmasq-config {:interface "tap0" :subnet-cidr "10.0.0.1/24"
+                                   :range-start "10.0.0.10" :range-end "10.0.0.50"
+                                   :dns "10.0.0.1" :upstream "1.1.1.1"
+                                   :allow-domains [domain]})]
+        (assert! (and (str/includes? c (str "server=/" domain "/1.1.1.1"))
+                      (str/includes? c "address=/#/0.0.0.0"))
+                 "egress config did not forward the domain or sinkhole the rest")))]])
 
 (defn- any-kw [s]
   (str/replace s #"^\^(Given|When|Then) " "^(?:Given|When|Then|And) "))

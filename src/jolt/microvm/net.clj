@@ -121,7 +121,7 @@
                               :rules-file rules-file})
         (masq/nat-enable! subnet iface))
       {:tap tap :mac-str (mac-str seq) :mac-bytes (mac-bytes seq)
-       :lease-file lease-file :pid-file pid-file
+       :lease-file lease-file :pid-file pid-file :log-file log-file
        ;; full live-edit state: egress-allow! regenerates dnsmasq + nftables
        ;; from these when a HITL request adds a domain/port
        :seq seq :interface tap :subnet-cidr host-cidr :subnet subnet
