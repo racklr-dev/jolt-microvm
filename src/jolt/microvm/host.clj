@@ -25,10 +25,10 @@
 (defn krun-init-bin
   "Absolute path of libkrun's static guest init (krun-init). The nix flake
   points JOLT_LIBKRUN_INIT at its nix-built copy; the default matches a
-  source-tree build under /tmp/libkrun."
+  global install under /usr/local/lib."
   []
   (or (System/getenv "JOLT_LIBKRUN_INIT")
-      "/tmp/libkrun/target/release/krun-init"))
+      "/usr/local/lib/krun-init"))
 
 (defn- parse-nofile-hard
   "Pure: the hard nofile limit parsed from /proc/self/limits text. The 'Max
