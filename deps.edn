@@ -1,7 +1,7 @@
 {;; jolt-microvm drives libkrun (by-value FFI) through jolt-libkrun and the
  ;; jolt-exec guest deps, so it floors at the same 0.8.28 as the rest of the
  ;; sandbox stack.
- :jolt/min-version "0.8.32"
+ :jolt/min-version "0.8.34"
 
  :paths ["src"]
  :deps {jolt-lang/http-client
