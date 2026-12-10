@@ -9,10 +9,10 @@
          :git/sha "03267126e0bebe172936e9618b9ff6cd678edaac"}
         jolt-lang/jolt-oci
         {:git/url "https://github.com/racklr-dev/jolt-oci"
-         :git/sha "e9e37402ac081c6b9ac3006b786fb02a3d612dfa"}
+         :git/sha "9510ec818cd12d04be48c5995f0e7c7d37bf359c"}
         jolt-lang/jolt-libkrun
         {:git/url "https://github.com/racklr-dev/jolt-libkrun"
-         :git/sha "a44118368705154bf24bd0fb2df0449dde4f4191"}
+         :git/sha "85bd60df459666a4e949fa1a76c5dbea7a7c1718"}
         jolt-lang/jolt-framebuffer
         {:git/url "https://github.com/racklr-dev/jolt-framebuffer"
          :git/sha "7ff8003c660313f1b9c194ec7d6614abeb2a40b4"}
@@ -24,7 +24,7 @@
          :git/sha "09d4d65f1ef7479dcc7613c8180559ae0b88df2a"}
         jolt-lang/jolt-tapmasq
         {:git/url "https://github.com/racklr-dev/jolt-tapmasq"
-         :git/sha "6de0eb76bb96c43bd9eaae668166b9a67e3a1f32"}
+         :git/sha "75c6fdd5c07ec3768cf58caa09291ce236de85cc"}
 
         jlt-commons/writ
         {:git/url "https://github.com/jlt-commons/writ"
