@@ -4,15 +4,16 @@
 ;; the devShell. Pins the order so a dropped/empty fallback can't regress.
 (ns jolt.nix-spec
   (:require [jolt.microvm.nix-paths :as nix-paths]
-            [writ.spec :refer [spec ann law graph]]))
+            [writ.spec :refer [spec ann law graph refine]]))
 
 (spec jolt.microvm.nix-paths {:require :tested})
 
-(ann nix-candidates [String -> (List String)])
+(ann nix-candidates [Home -> Paths])
 
-(graph nix-candidates
-  {:states {:home String, :paths (List String)}
-   :edges  {:home {[nix-candidates] #{:paths}}}})
+(refine Home String)
+(refine Paths (List String))
+
+(graph nix-candidates {})
 
 ;; the user's ~/.nix-profile is always the most-specific candidate, first
 (law nix-candidates-user-profile-first

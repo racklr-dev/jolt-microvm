@@ -9,7 +9,7 @@
 
 (spec jolt.microvm.guest-env {:require :tested})
 
-(ann guest-login-env [String -> String])
+(ann guest-login-env [Path -> Script])
 
 ;; a guest login-profile export: opens with `export PATH=` and never carries
 ;; LD_LIBRARY_PATH (a host concern)
@@ -17,9 +17,10 @@
   (and (str/starts-with? s "export PATH=")
        (not (str/includes? s "LD_LIBRARY_PATH"))))
 
-(graph guest-login-env
-  {:states {:path String, :script LoginEnv}
-   :edges  {:path {[guest-login-env] #{:script}}}})
+(refine Path String)
+(refine Script LoginEnv)
+
+(graph guest-login-env {})
 
 ;; the export is exactly the devShell PATH, appended to the guest's, nothing else
 (law guest-login-env-is-exact

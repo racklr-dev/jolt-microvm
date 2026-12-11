@@ -7,14 +7,14 @@
 
 (spec jolt.microvm.nofile {:require :tested})
 
-(ann nofile-limit [Int -> Int])
+(ann nofile-limit [Mem -> Limit])
 
 ;; a limit in the legal band [65536, 524288]
 (refine Limit [x Int] (<= 65536 x 524288))
 
-(graph nofile-limit
-  {:states {:mem Int, :limit Limit}
-   :edges  {:mem {[nofile-limit] #{:limit}}}})
+(refine Mem Int)
+
+(graph nofile-limit {})
 
 ;; the limit always lands in the [65536, 524288] band
 (law limit-stays-in-band

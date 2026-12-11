@@ -7,13 +7,14 @@
 
 (spec jolt.microvm.spawn-cmd {:require :tested})
 
-(ann runner-argv [String (List String) String -> (List String)])
+(ann runner-argv [Bin (List String) String -> Argv])
 
 (refine Detached [xs (List String)] (= "setsid" (first xs)))
 
-(graph runner-argv
-  {:states {:bin String, :argv Detached}
-   :edges  {:bin {[runner-argv (List String) String] #{:argv}}}})
+(refine Argv Detached)
+(refine Bin String)
+
+(graph runner-argv {})
 
 ;; setsid is always first: the runner is session-isolated from the parent
 (law runner-is-session-isolated

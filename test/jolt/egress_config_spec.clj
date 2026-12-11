@@ -12,13 +12,14 @@
 (spec jolt.tapmasq.config {:require :tested})
 
 (ann dnsmasq-config [Any -> String])
-(ann allow-domain-set [(Vec String) String -> (Vec String)])
+(ann allow-domain-set [Domains String -> Added])
 
 (refine AllowSet [v Any] (vector? v))
 
-(graph allow-domain-set
-  {:states {:domains (Vec String), :added AllowSet}
-   :edges  {:domains {[allow-domain-set String] #{:added}}}})
+(refine Added AllowSet)
+(refine Domains (Vec String))
+
+(graph allow-domain-set {})
 
 (def opts {:interface "tap0" :subnet-cidr "10.0.0.1/24"
            :range-start "10.0.0.10" :range-end "10.0.0.50"

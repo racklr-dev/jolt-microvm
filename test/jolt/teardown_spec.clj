@@ -7,13 +7,13 @@
 
 (spec jolt.microvm.teardown {:require :tested})
 
-(ann escalation-phase [Int Int Int -> Keyword])
+(ann escalation-phase [Elapsed Int Int -> Phase])
 
 (refine Phase [p Keyword] (or (= p :graceful) (= p :sigterm) (= p :sigkill)))
 
-(graph escalation-phase
-  {:states {:elapsed Int, :phase Phase}
-   :edges  {:elapsed {[escalation-phase Int Int] #{:phase}}}})
+(refine Elapsed Int)
+
+(graph escalation-phase {})
 
 (defn rank [p] (case p :graceful 0 :sigterm 1 :sigkill 2))
 

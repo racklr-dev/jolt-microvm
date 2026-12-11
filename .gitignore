@@ -2,3 +2,4 @@ target/
 .cpcache/
 .jolt/
 .git/
+.writ-cache/
