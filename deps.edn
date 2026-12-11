@@ -28,7 +28,7 @@
 
         jlt-commons/writ
         {:git/url "https://github.com/jlt-commons/writ"
-         :git/sha "f9becc07bcd934d6fb3296aae48d0c219a45d6ca"}
+         :git/sha "e0d7370f30b0573874e140326e0829ddaf409428"}
 
         racklr-dev/tbd
         {:git/url "https://github.com/racklr-dev/tbd"
