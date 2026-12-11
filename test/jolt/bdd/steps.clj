@@ -8,7 +8,7 @@
             [jolt.microvm.nix-paths :as nix-paths]
             [jolt.microvm.teardown :as t]
             [jolt.microvm.spawn-cmd :as sc]
-            [jolt.gherkin :as g]))
+            [tbd :as g]))
 
 (def pending! g/pending!)
 (def assert! g/assert!)

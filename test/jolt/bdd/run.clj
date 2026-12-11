@@ -1,6 +1,6 @@
 ;; jolt.bdd.run — run the Gherkin spec against jolt.bdd.steps.
 (ns jolt.bdd.run
-  (:require [jolt.gherkin :as g]
+  (:require [tbd :as g]
             [jolt.bdd.steps :as steps]))
 
 (defn -main [& [dir]]

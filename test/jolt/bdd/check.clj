@@ -2,7 +2,7 @@
 ;; clojure.test vars (@covered-by-test) a .feature names. Exits non-zero on
 ;; any law or test failure, mirroring faraday's faraday.bdd.check.
 (ns jolt.bdd.check
-  (:require [jolt.gherkin.check :as check]))
+  (:require [tbd.check :as check]))
 
 (defn -main [& [dir]]
   (let [{:keys [writ test]} (check/check! (or dir "spec"))
