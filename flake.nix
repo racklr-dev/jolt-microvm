@@ -8,10 +8,12 @@
     # libkrun source, pinned: nixpkgs' libkrun (1.19.x) predates the 2.0
     # builder/device C API and has no virtio-net TAP backend, which the
     # desktop examples need (their VNC server lives on the guest's TAP lease
-    # IP). This is the proven main-line commit the desktop examples shipped
-    # against; NET=1 enables the net device backend.
+    # IP). Pinned to the racklr-dev fork carrying the virtiofs unlinked-inode
+    # fd-eviction fix (e13f9b62, the fix for upstream libkrun#505) on top of
+    # the proven containers/libkrun main-line commit d3dc2a7 the desktop
+    # examples shipped against; NET=1 enables the net device backend.
     libkrun-src = {
-      url = "github:containers/libkrun/d3dc2a75bac6a0ac8e4047791e5ce5960bf289b6";
+      url = "github:racklr-dev/libkrun/e13f9b62bf14e91682a9341da089472d3c33a331";
       flake = false;
     };
 
