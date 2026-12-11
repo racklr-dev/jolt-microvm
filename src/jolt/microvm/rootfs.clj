@@ -351,3 +351,61 @@
                  (or dri-setup "")
                  " && exec " sshd " -D -e -o StrictModes=no -o UsePAM=no -o PasswordAuthentication=no -o UseDNS=no")]
     ["/bin/sh" "-c" cmd]))
+
+(defn- runner-cmdlines
+  "cmdline of every running process whose argv names a virtiofs runner
+  (jolt.microvm.runner). The runner's config JSON carries rootfs_path pointing
+  at its session rootfs, so the reaper can tell a live VM's dir from an
+  orphan's without a manifest. Runners are spawned by the same user, so their
+  cmdline is readable; unreadable pids are skipped."
+  []
+  (keep (fn [pid]
+          (try
+            (let [c (slurp (str "/proc/" pid "/cmdline"))]
+              (when (str/includes? c "jolt.microvm.runner") c))
+            (catch Exception _ nil)))
+        (filter (fn [e]
+                  (let [s (str e)]
+                    (and (pos? (count s)) (Character/isDigit (.charAt ^String s 0)))))
+                (seq (.list (java.io.File. "/proc"))))))
+
+(defn- session-dirs-under
+  "Every session-* dir directly inside a subdir of cache-dir
+  (<cache-dir>/<image>/session-<nanoTime>). Snapshots live under
+  <cache-dir>/snapshots and are not session-*, so they are never matched."
+  [cache-dir]
+  (let [root (java.io.File. cache-dir)]
+    (when (.isDirectory root)
+      (mapcat
+        (fn [sub]
+          (when (.isDirectory sub)
+            (->> (seq (.listFiles sub))
+                 (filter #(.isDirectory %))
+                 (filter #(str/starts-with? (.getName %) "session-"))
+                 (map #(.getAbsolutePath %)))))
+        (seq (.listFiles root))))))
+
+(defn reap-stale-session-dirs!
+  "Delete session rootfs dirs orphaned by a prior start! whose stop! never ran
+  (boot failure, SIGKILL, crash) - the microvm-cache pile-up (13 dirs / 4.3G
+  reaped by hand on 2026-12-11) that the network-only reap-orphans! cannot
+  touch. A dir counts as orphaned only when no running runner references it
+  (its session-<nanoTime> name, quote-terminated in the runner's argv) AND its
+  mtime is older than grace-ms, so a live VM and a boot still in progress
+  (runner not spawned yet, dir still fresh) are never touched. Best-effort: a
+  dir that fails to delete is skipped. Returns the deleted paths."
+  [cache-dir & {:keys [grace-ms] :or {grace-ms 1800000}}]
+  (let [cmdlines (runner-cmdlines)
+        now (System/currentTimeMillis)
+        referenced? (fn [dir-name]
+                      (let [needle (str dir-name (char 34))]
+                        (some (fn [c] (str/includes? c needle)) cmdlines)))
+        stale (filter (fn [dir]
+                        (let [f (java.io.File. dir)]
+                          (and (not (referenced? (.getName f)))
+                               (> (- now (.lastModified f)) grace-ms))))
+                      (session-dirs-under cache-dir))]
+    (doall
+      (keep (fn [dir]
+              (try (cleanup! dir) dir (catch Exception _ nil)))
+            stale))))

@@ -96,6 +96,10 @@
   (preflight/check-or-throw!)
   (let [progress! (fn [stage] (when on-progress (on-progress stage)))
         cache-dir (or cache-dir (str (System/getProperty "user.home") "/.cache/jolt-microvm"))
+        ;; Best-effort sweep of session rootfs dirs orphaned by a prior boot
+        ;; that never ran stop! (failure/crash). Never touches live VMs or
+        ;; in-progress boots - see rootfs/reap-stale-session-dirs!.
+        _ (try (rootfs/reap-stale-session-dirs! cache-dir) (catch Exception _ nil))
         declared (when project-dir (guest-deps/guest-deps project-dir))
         _ (seed/ensure-base! image cache-dir (distinct (concat packages (:apk declared))) arch)
         _ (progress! :seed)
