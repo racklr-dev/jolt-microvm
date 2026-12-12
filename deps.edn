@@ -32,7 +32,7 @@
 
         racklr-dev/tbd
         {:git/url "https://github.com/racklr-dev/tbd"
-         :git/sha "aa84e11b17299ba4d8b3048e94a1a7374bd7fd5d"}}
+         :git/sha "d4fba9380e02064b3cd9b3918493b414b2e3d114"}}
 
  :aliases {:spec {:extra-paths ["test"] :main-opts ["-m" "jolt.bdd.run" "spec"]}
            :check {:extra-paths ["test"] :main-opts ["-m" "jolt.bdd.check" "spec"]}}
