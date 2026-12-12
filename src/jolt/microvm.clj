@@ -51,7 +51,8 @@
     :nix-flake   flake devShell ref to layer in (relative refs like .#default
                    resolve against the workspace): resolved via nix
                    print-dev-env, the closure is mounted read-only at /nix/store,
-                   and every exec is sourced into the devShell env
+                   and every exec carries the devShell env statically (PATH plus
+                   the shellHook exports, see jolt.microvm.dev-env)
     :workspace   host dir mounted at /workspace (default rootfs/workspace)
     :workspace-guest guest path to mount :workspace at (default /workspace);
                    set it to the host cwd's absolute path so guest pwd matches

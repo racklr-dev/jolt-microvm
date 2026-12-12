@@ -7,7 +7,8 @@
 (ns jolt.microvm.nix
   (:require [clojure.java.shell :as shell]
             [clojure.string :as str]
-            [jolt.microvm.nix-paths :as nix-paths])
+            [jolt.microvm.nix-paths :as nix-paths]
+            [jolt.microvm.dev-env :as dev-env])
   (:import [java.io File]
            [java.security MessageDigest]
            [java.nio.file Files StandardCopyOption]))
@@ -115,4 +116,5 @@
          :bash (str/trim (slurp bash-file))
          :path (second (re-find #"(?m)^PATH='([^']*)'" script))
          :ld-library-path (second (re-find #"LD_LIBRARY_PATH=([^$;\n]+)" script))
+         :env (dev-env/script-exports script)
          :flake-dir flake-dir}))))

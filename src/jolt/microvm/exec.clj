@@ -2,7 +2,8 @@
 ;; the static nix devShell env, a throwing exec!, X11-forwarded exec, liveness
 ;; and info readers, and the install!/run-image! one-shots.
 (ns jolt.microvm.exec
-  (:require [jolt.microvm.ssh :as ssh]
+  (:require [jolt.microvm.dev-env :as dev-env]
+            [jolt.microvm.ssh :as ssh]
             [jolt.microvm.seed :as seed]
             [jolt.microvm.host :as host]
             [jolt.microvm.preflight :as preflight]
@@ -19,19 +20,25 @@
 
 (defn- exec-command
   "The remote shell command for a VM exec. When the VM carries :nix (a resolved
-  flake devShell), the STATIC environment is exported directly (PATH and
-  LD_LIBRARY_PATH were extracted once at resolve time) — the full nix-shell
-  activation script is never re-sourced per exec, so the devShell cannot flake
-  out mid-session. Falls back to sourcing the script only if the static env was
-  not extracted."
+  flake devShell), the STATIC environment is exported directly: PATH, plus the
+  devShell's own shellHook exports (jolt.microvm.dev-env), both extracted once
+  at resolve time. The full nix-shell activation script is never re-sourced per
+  exec, so the devShell cannot flake out mid-session, and its build scaffolding
+  (builder, phases, a host-bound out, a TMPDIR that dies with the host shell) and
+  LD_LIBRARY_PATH stay out of the guest. Falls back to sourcing the script only
+  if the static env was not extracted."
   [vm command cwd]
   (let [cwd (or cwd (get-in vm [:opts :workspace-guest]) "/workspace")]
     (if-let [nix (:nix vm)]
-      (let [env (if (:path nix)
+      (let [static? (:path nix)
+            env (if static?
                   (str "export PATH=" (shq (:path nix)) ":/bin:/usr/bin")
-                  (str "source /etc/jolt/dev-env.sh && unset LD_LIBRARY_PATH"))]
+                  (str "source /etc/jolt/dev-env.sh && unset LD_LIBRARY_PATH"))
+            extra (when static? (dev-env/export-lines (:env nix)))]
         (str (:bash nix) " -c "
-             (shq (str env " && cd " (shq cwd) " && " command))))
+             (shq (str env
+                       (when (seq extra) (str " && " (str/join " && " extra)))
+                       " && cd " (shq cwd) " && " command))))
       (str "cd " cwd " && " command))))
 
 (defn exec
