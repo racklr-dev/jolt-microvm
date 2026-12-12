@@ -385,6 +385,22 @@
                  (map #(.getAbsolutePath %)))))
         (seq (.listFiles root))))))
 
+(defn stale-session-dirs
+  "Pure decision half of reap-stale-session-dirs!: which session dirs under
+  cache-dir are orphans. A dir is stale when no running runner references it
+  (its session-<nanoTime> name, quote-terminated, appears in any of `cmdlines`)
+  AND its mtime is older than grace-ms. `cmdlines` and `now` are injected so the
+  decision is testable without /proc, a live clock, or any deletion, on any OS."
+  [cache-dir cmdlines now grace-ms]
+  (let [referenced? (fn [dir-name]
+                      (let [needle (str dir-name (char 34))]
+                        (some (fn [c] (str/includes? c needle)) cmdlines)))]
+    (filter (fn [dir]
+              (let [f (java.io.File. dir)]
+                (and (not (referenced? (.getName f)))
+                     (> (- now (.lastModified f)) grace-ms))))
+            (session-dirs-under cache-dir))))
+
 (defn reap-stale-session-dirs!
   "Delete session rootfs dirs orphaned by a prior start! whose stop! never ran
   (boot failure, SIGKILL, crash) - the microvm-cache pile-up (13 dirs / 4.3G
@@ -395,16 +411,10 @@
   (runner not spawned yet, dir still fresh) are never touched. Best-effort: a
   dir that fails to delete is skipped. Returns the deleted paths."
   [cache-dir & {:keys [grace-ms] :or {grace-ms 1800000}}]
-  (let [cmdlines (runner-cmdlines)
-        now (System/currentTimeMillis)
-        referenced? (fn [dir-name]
-                      (let [needle (str dir-name (char 34))]
-                        (some (fn [c] (str/includes? c needle)) cmdlines)))
-        stale (filter (fn [dir]
-                        (let [f (java.io.File. dir)]
-                          (and (not (referenced? (.getName f)))
-                               (> (- now (.lastModified f)) grace-ms))))
-                      (session-dirs-under cache-dir))]
+  (let [stale (stale-session-dirs cache-dir
+                                  (runner-cmdlines)
+                                  (System/currentTimeMillis)
+                                  grace-ms)]
     (doall
       (keep (fn [dir]
               (try (cleanup! dir) dir (catch Exception _ nil)))

@@ -37,6 +37,6 @@
  :aliases {:spec {:extra-paths ["test"] :main-opts ["-m" "jolt.bdd.run" "spec"]}
            :check {:extra-paths ["test"] :main-opts ["-m" "jolt.bdd.check" "spec"]}}
 
- :tasks {test "jolt run test/jolt/check_test.clj"
+ :tasks {test "jolt run test/jolt/check_test.clj && jolt run test/jolt/reap_test.clj"
          spec "jolt -M:spec"
          check "jolt -M:check"}}
