@@ -14,7 +14,7 @@
 
 (refine Mem Int)
 
-(graph nofile-limit {})
+(graph {:start Mem :final [Limit]})
 
 ;; the limit always lands in the [65536, 524288] band
 (law limit-stays-in-band

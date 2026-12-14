@@ -19,7 +19,6 @@
 (refine Added AllowSet)
 (refine Domains (Vec String))
 
-(graph allow-domain-set {})
 
 (def opts {:interface "tap0" :subnet-cidr "10.0.0.1/24"
            :range-start "10.0.0.10" :range-end "10.0.0.50"

@@ -13,7 +13,7 @@
 (refine Home String)
 (refine Paths (List String))
 
-(graph nix-candidates {})
+(graph {:start Home :final [Paths]})
 
 ;; the user's ~/.nix-profile is always the most-specific candidate, first
 (law nix-candidates-user-profile-first

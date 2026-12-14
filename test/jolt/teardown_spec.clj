@@ -13,7 +13,6 @@
 
 (refine Elapsed Int)
 
-(graph escalation-phase {})
 
 (defn rank [p] (case p :graceful 0 :sigterm 1 :sigkill 2))
 

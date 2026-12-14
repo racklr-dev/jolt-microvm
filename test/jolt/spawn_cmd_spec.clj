@@ -14,7 +14,6 @@
 (refine Argv Detached)
 (refine Bin String)
 
-(graph runner-argv {})
 
 ;; setsid is always first: the runner is session-isolated from the parent
 (law runner-is-session-isolated

@@ -16,7 +16,7 @@
 (refine Exports (Vec (Vec String)))
 (refine Lines (Vec String))
 
-(graph script-exports {})
+(graph {:start Script :final [Exports]})
 
 (def fixture
   (str "PATH='/nix/store/x/bin:/bin'\n"

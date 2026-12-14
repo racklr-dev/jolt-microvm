@@ -20,7 +20,7 @@
 (refine Path String)
 (refine Script LoginEnv)
 
-(graph guest-login-env {})
+(graph {:start Path :final [Script]})
 
 ;; the export is exactly the devShell PATH, appended to the guest's, nothing else
 (law guest-login-env-is-exact
