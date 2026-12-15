@@ -28,11 +28,11 @@
 
         jlt-commons/writ
         {:git/url "https://github.com/jlt-commons/writ"
-         :git/sha "c3f5a6328504288e2282cda76ccdb652a0b7644c"}
+         :git/sha "1a6fb040574d9d96b49431d08abfca7feb863403"}
 
         racklr-dev/tbd
         {:git/url "https://github.com/racklr-dev/tbd"
-         :git/sha "d4fba9380e02064b3cd9b3918493b414b2e3d114"}}
+         :git/sha "c19350d92755ed29fcae63141be0f611a9da006f"}}
 
  :aliases {:spec {:extra-paths ["test"] :main-opts ["-m" "jolt.bdd.run" "spec"]}
            :check {:extra-paths ["test"] :main-opts ["-m" "jolt.bdd.check" "spec"]}}
