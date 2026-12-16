@@ -5,7 +5,7 @@ single X11 app on the host display over ssh -X.
 
 ## What you need
 
-- a jolt binary at 0.8.28 or newer
+- a jolt binary at 0.8.32 or newer
 - libkrun + libkrunfw and a writable /dev/kvm (see the repo README)
 - a VNC client for the desktop examples (vncviewer and remmina both work)
 - a running X server and xauth on the host (for x11-app.clj only)

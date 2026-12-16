@@ -24,17 +24,17 @@
     "libkrun-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1795614071,
-        "narHash": "sha256-ZZ5IsMGi/LU/BH/WxgS5Q9Esc3gt1kyzr/TJM27xmt0=",
-        "owner": "containers",
+        "lastModified": 1797008036,
+        "narHash": "sha256-pacAFLSBFMaLoAcigeRsgN+2KaLXRhoXSoKyALTf6HU=",
+        "owner": "racklr-dev",
         "repo": "libkrun",
-        "rev": "d3dc2a75bac6a0ac8e4047791e5ce5960bf289b6",
+        "rev": "5f5c85766bf8c5a00ba90ef87bac31886127daea",
         "type": "github"
       },
       "original": {
-        "owner": "containers",
+        "owner": "racklr-dev",
         "repo": "libkrun",
-        "rev": "d3dc2a75bac6a0ac8e4047791e5ce5960bf289b6",
+        "rev": "5f5c85766bf8c5a00ba90ef87bac31886127daea",
         "type": "github"
       }
     },

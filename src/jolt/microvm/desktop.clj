@@ -28,7 +28,7 @@
   ;; reach xterm/openbox (the devices enumerate in the kernel, but nothing
   ;; consumes them). It is what Alpine's setup-xorg-base installs.
   {:x11     ["xorg-server" "xf86-input-libinput" "libinput" "eudev" "openbox" "xterm" "font-noto" "font-misc-misc" "xeyes" "mesa-dri-gallium"]
-   :wayland ["seatd" "sway" "swaybg" "xwayland" "foot" "font-dejavu"]})
+   :wayland ["seatd" "sway" "swaybg" "xwayland" "foot" "font-dejavu" "eudev" "libinput"]})
 
 (defn profile
   "Return the apk package list for a desktop profile keyword."
@@ -65,10 +65,14 @@ output * {
 }
 exec foot
 EOF
+# Enumerate input devices for sway's libinput backend (wlroots needs udev to
+# discover the virtio-input keyboard/mouse — same as the X11 script).
+udevd --daemon 2>/dev/null || true
+udevadm trigger 2>/dev/null || true
+udevadm settle --timeout=5 2>/dev/null || true
 export XDG_RUNTIME_DIR=/tmp/xdg
 export WLR_BACKENDS=drm
 export WLR_RENDERER=pixman
-export WLR_LIBINPUT_NO_DEVICES=1
 export XDG_SESSION_TYPE=wayland
 export LIBSEAT_BACKEND=seatd
 setsid sway -c /tmp/sway.conf >/tmp/sway.log 2>&1 &

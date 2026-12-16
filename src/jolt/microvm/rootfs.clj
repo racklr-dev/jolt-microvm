@@ -6,6 +6,19 @@
             [clojure.java.shell :as shell])
   (:import [java.nio.file Files Paths LinkOption StandardCopyOption CopyOption]))
 
+(def ^:private userns-supported?
+  "Cached: true when unprivileged user+mount namespaces work on this host, so
+  rootfs seeding can run as fake-root (unshare) instead of asking for sudo."
+  (delay (zero? (:exit (shell/sh "unshare" "-Ur" "-m" "true")))))
+
+(defn- userns? [] @userns-supported?)
+
+(defn- priv
+  "Privilege prefix for a root-requiring seeding command: a user namespace
+  (fake root, no sudo, no sudoers) when the host allows it, else sudo."
+  []
+  (if (userns?) ["unshare" "-Ur" "-m"] ["sudo"]))
+
 (defn image-safe
   "Cache-key-safe form of an image ref + optional arch."
   [image & [arch]]
@@ -39,7 +52,7 @@
     (when (.exists f)
       (let [r (shell/sh "rm" "-rf" "--" path)]
         (when-not (zero? (:exit r))
-          (let [r2 (shell/sh "sudo" "rm" "-rf" "--" path)]
+          (let [r2 (apply shell/sh (concat (priv) ["rm" "-rf" "--" path]))]
             (when-not (zero? (:exit r2))
               (throw (ex-info "rm -rf failed" {:path path :stderr (:err r2)})))))))
     nil))
@@ -111,19 +124,20 @@
         apk (str rootfs "/sbin/apk")]
     (when-not loader
       (throw (ex-info "not an alpine rootfs (no musl loader)" {:rootfs rootfs})))
-    (let [r (apply shell/sh "sudo" loader "--library-path"
+    (let [r (apply shell/sh (concat (priv) [loader "--library-path"
                   (str rootfs "/lib:" rootfs "/usr/lib")
-                  apk "--root" rootfs "--no-cache" "--allow-untrusted" "add" packages)]
+                  apk "--root" rootfs "--no-cache" "--allow-untrusted" "add"]
+                  packages))]
       (when-not (zero? (:exit r))
         (throw (ex-info "apk add failed" {:stderr (:err r)})))
-      ;; apk runs as root and creates root-owned files; chown them back to the
-      ;; invoking user so clone/snapshot/restore/cleanup need no sudo, and
-      ;; sshd still works because the krun config passes -o StrictModes=no.
-      (let [uid (str/trim (:out (shell/sh "id" "-u")))
-            gid (str/trim (:out (shell/sh "id" "-g")))
-            c (shell/sh "sudo" "chown" "-R" (str uid ":" gid) rootfs)]
-        (when-not (zero? (:exit c))
-          (throw (ex-info "chown after apk failed" {:stderr (:err c)}))))
+      ;; apk runs as root and creates root-owned files; under sudo chown them
+      ;; back to the invoking user (under a userns they are already user-owned).
+      (when-not (userns?)
+        (let [uid (str/trim (:out (shell/sh "id" "-u")))
+              gid (str/trim (:out (shell/sh "id" "-g")))
+              c (shell/sh "sudo" "chown" "-R" (str uid ":" gid) rootfs)]
+          (when-not (zero? (:exit c))
+            (throw (ex-info "chown after apk failed" {:stderr (:err c)})))))
       :ok)))
 
 ;; -- package-manager-agnostic seeding ----------------------------------------
@@ -137,12 +151,16 @@
   clone/snapshot/restore/cleanup need no sudo and the guest sshd still works
   (the krun config passes -o StrictModes=no)."
   [rootfs]
-  (let [uid (str/trim (:out (shell/sh "id" "-u")))
-        gid (str/trim (:out (shell/sh "id" "-g")))
-        c (shell/sh "sudo" "chown" "-R" (str uid ":" gid) rootfs)]
-    (when-not (zero? (:exit c))
-      (throw (ex-info "chown after seed failed" {:stderr (:err c)})))
-    :ok))
+  ;; Under a user namespace the seed already ran as fake-root mapped to this
+  ;; uid, so its files are already user-owned — nothing to chown back.
+  (if (userns?)
+    :ok
+    (let [uid (str/trim (:out (shell/sh "id" "-u")))
+          gid (str/trim (:out (shell/sh "id" "-g")))
+          c (shell/sh "sudo" "chown" "-R" (str uid ":" gid) rootfs)]
+      (when-not (zero? (:exit c))
+        (throw (ex-info "chown after seed failed" {:stderr (:err c)})))
+      :ok)))
 
 (defn package-manager
   "Detect a rootfs's native package manager: :apk, :apt, :dnf, :yum, :pacman,
@@ -211,34 +229,29 @@
     (spit resolv "nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
     (spit prd "#!/bin/sh\nexit 101\n")
     (.setExecutable (java.io.File. prd) true false)
-    (try
-      (doseq [argv [["sudo" "mount" "--bind" "/dev" dev]
-                    ["sudo" "mount" "-t" "proc" "proc" proc]
-                    ["sudo" "mount" "-t" "sysfs" "sysfs" sys]]]
-        (let [r (apply shell/sh argv)]
+    ;; mount + chroot + umount must share ONE namespace, so they run as a
+    ;; single sh -c under priv (unshare when available, else sudo). The trap
+    ;; tears the mounts down even if apt-get fails; under a userns the whole
+    ;; namespace dies with sh -c anyway.
+    (let [ins-args (str/join " " (cons "install" (cons "-y" (cons "--no-install-recommends" packages))))
+          script (str "set -e\n"
+                      "mount --bind /dev " dev "\n"
+                      "mount -t proc proc " proc "\n"
+                      "mount -t sysfs sysfs " sys "\n"
+                      "trap 'umount " sys " || true; umount " proc " || true; umount " dev " || true' EXIT\n"
+                      "chroot " rootfs " /usr/bin/apt-get update\n"
+                      "chroot " rootfs " /usr/bin/apt-get " ins-args "\n")]
+      (try
+        (let [r (apply shell/sh (concat (priv) ["sh" "-c" script]))]
           (when-not (zero? (:exit r))
-            (throw (ex-info "chroot mount failed" {:argv argv :stderr (:err r)})))))
-      ;; NOTE: no (apply shell/sh ... "update") here — apply spreads its last
-      ;; arg as a seq, and a string is a seq of chars, so "update" would split
-      ;; into u p d a t e. apply only below, where packages is a real list.
-      (let [upd (shell/sh "sudo" "chroot" rootfs "/usr/bin/apt-get" "update")]
-        (when-not (zero? (:exit upd))
-          (throw (ex-info "apt-get update failed"
-                          {:exit (:exit upd) :out (:out upd) :stderr (:err upd)})))
-        (let [ins (apply shell/sh "sudo" "chroot" rootfs "/usr/bin/apt-get"
-                         "install" "-y" "--no-install-recommends" packages)]
-          (when-not (zero? (:exit ins))
-            (throw (ex-info "apt-get install failed" {:stderr (:err ins)})))))
-      (finally
-        ;; unmount BEFORE chown-back!: the mounts shadow host /dev /proc /sys,
-        ;; and chowning them would chown the host's.
-        (shell/sh "sudo" "umount" sys)
-        (shell/sh "sudo" "umount" proc)
-        (shell/sh "sudo" "umount" dev)
-        (Files/deleteIfExists (.toPath rf))
-        (when orig (spit resolv orig))
-        (.delete (java.io.File. prd))))
-    ;; after unmount the chown is safe; it only runs on success
+            (throw (ex-info "apt seed failed" {:stderr (:err r)}))))
+        (finally
+          ;; the namespace is gone with sh -c, so its mounts are already torn
+          ;; down; just restore resolv.conf and drop policy-rc.d.
+          (Files/deleteIfExists (.toPath rf))
+          (when orig (spit resolv orig))
+          (.delete (java.io.File. prd)))))
+    ;; under sudo the chown is still needed; under a userns it is a no-op.
     (chown-back! rootfs)))
 
 (defn install-dnf-packages!
@@ -250,7 +263,7 @@
         os-release (str rootfs "/etc/os-release")
         releasever (when (.exists (java.io.File. os-release))
                      (second (re-find #"(?m)^VERSION_ID=\"?([0-9][^\"]*)\"?" (slurp os-release))))
-        argv (vec (concat ["sudo" manager "--installroot" rootfs
+        argv (vec (concat (priv) [manager "--installroot" rootfs
                            "--setopt=install_weak_deps=False" "--assumeyes"]
                           (when releasever [(str "--releasever=" releasever)])
                           ["install"] packages))
