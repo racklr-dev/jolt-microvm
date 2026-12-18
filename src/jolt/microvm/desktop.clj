@@ -28,7 +28,10 @@
   ;; reach xterm/openbox (the devices enumerate in the kernel, but nothing
   ;; consumes them). It is what Alpine's setup-xorg-base installs.
   {:x11     ["xorg-server" "xf86-input-libinput" "libinput" "eudev" "openbox" "xterm" "font-noto" "font-misc-misc" "xeyes" "mesa-dri-gallium"]
-   :wayland ["seatd" "sway" "swaybg" "xwayland" "foot" "font-dejavu" "eudev" "libinput"]})
+   :wayland ["seatd" "sway" "swaybg" "xwayland" "foot" "font-dejavu" "eudev" "libinput"]
+  ;; XFCE4 on the same virtio-gpu scanout: the x11 base (Xorg modesetting +
+  ;; libinput + udev) plus xfce4 itself. startxfce4 runs as root like Xorg.
+  :xfce    ["xorg-server" "xf86-input-libinput" "libinput" "eudev" "xfce4" "xfce4-terminal" "xterm" "dbus" "font-noto" "font-misc-misc" "mesa-dri-gallium"]})
 
 (defn profile
   "Return the apk package list for a desktop profile keyword."
@@ -117,6 +120,26 @@ echo wayland-ready")
   :width :height}; the bench reads the PPM at :display-path."
   [vm]
   (wait-for-ready! vm wayland-script "wayland-ready"))
+
+(def ^:private xfce-script
+  "mkdir -p /tmp/.X11-unix
+chmod 1777 /tmp/.X11-unix
+udevd --daemon 2>/dev/null || true
+udevadm trigger 2>/dev/null || true
+udevadm settle --timeout=5 2>/dev/null || true
+setsid /usr/libexec/Xorg :0 -noreset -novtswitch -nolisten tcp -logfile /tmp/Xorg.0.log >/tmp/xorg.log 2>&1 &
+i=0
+while [ $i -lt 30 ]; do [ -S /tmp/.X11-unix/X0 ] && break; sleep 1; i=$((i+1)); done
+if [ ! -S /tmp/.X11-unix/X0 ]; then cat /tmp/xorg.log >&2; exit 1; fi
+setsid sh -c 'DISPLAY=:0 dbus-launch --sh-syntax startxfce4' >/tmp/xfce.log 2>&1 &
+echo xfce-ready")
+
+(defn start-xfce!
+  "Start the XFCE4 desktop (Xorg modesetting on /dev/dri/card0 + startxfce4,
+  both as root) in a running VM booted with :display/:keyboard/:mouse. Returns
+  display-info; the bench reads the PPM at :display-path and virtio-input drives
+  it like the x11/wayland desktops." [vm]
+  (wait-for-ready! vm xfce-script "xfce-ready"))
 
 (defn stop-desktop!
   "Stop desktop processes in a running VM (the VM stays booted)."
