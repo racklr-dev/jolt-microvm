@@ -501,3 +501,19 @@ Run boot tests only when `JOLT_MICROVM_BOOT=1` so hosted `jolt test` does not tr
 9. **P2**: ConPTY for `attach!`; Windows-safe display/input file replacement; egress policy on non-Linux.
 
 The key point: **do not add Windows to the current CI matrix and call it supported until `run-image!` and `start!` actually boot on WHP.** The current CI is a compile/unit smoke test only; boot validation needs self-hosted runners with real KVM/HVF/WHP access.
+
+---
+
+## 3. Done in this branch (feat/os-support)
+
+- `platform.clj`: path-list separator fixed (`File/pathSeparator`, not `File/separator`) — `which` and `prepend-lib-path!` correct on all OSes; `session-prefix` restores `setsid` on Linux, perl `POSIX::setsid` on macOS.
+- `ssh.clj`: ControlMaster/ControlPath/ControlPersist skipped on Windows (Win32 OpenSSH has no control sockets).
+- `exec/run-image!`: lib dir prepended via `platform/prepend-lib-path!` (correct key + separator per OS).
+- `preflight`: `:exec` mode (skips ssh/keygen/sudo), Windows WHP check + Windows libkrun.dll hint.
+- `rootfs/cleanup!`: Java recursive delete on Windows; `ATOMIC_MOVE` falls back to copy+delete.
+- `seed`: fail-fast with a clear message on non-Linux hosts instead of chroot/sudo confusion.
+- `nix.clj`: Windows guard off `sh -c command -v`.
+- `daemon/attach!`: Unix-PTY guard on Windows.
+- CI: `test/jolt/microvm_smoke_test.clj` boots a real Alpine VM on the Linux job (libkrun built in-step, KVM); unit matrix runs on Linux/macOS/Windows.
+
+Still open: `net-up!` backend abstraction (TAP/dnsmasq/nftables are Linux-only), `runner-cmdlines` /proc scan, guest-side package seeder, ConPTY attach, virgl flag default, native PowerShell CI step.
