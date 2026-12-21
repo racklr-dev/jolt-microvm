@@ -12,8 +12,11 @@
   {:ok? boolean :results [{:name :status :message :fix}]} with
   :status in :ok/:warn/:error. Call it directly for a report, or let start!
   do it and throw on :error."
-  []
-  (let [lk (probe/find-libkrun)
+  ([] (check! {}))
+  ([opts]
+   (let [{:keys [mode]} opts
+         exec-only? (= mode :exec)
+        lk (probe/find-libkrun)
         lkfw (probe/find-libkrunfw)
         os (probe/host-os)
         win? (= os :windows)
@@ -75,8 +78,9 @@
           :message (if (.exists (java.io.File. jolt)) jolt (str "jolt binary not at " jolt))
           :fix (if-not (.exists (java.io.File. jolt))
                  "set JOLT_BIN to the jolt binary (the runner is spawned as a jolt subprocess)" nil)}]
+        results (vec (remove #(and exec-only? (contains? #{:ssh :ssh-keygen :sudo} (:name %))) results))
         ok? (every? #(not= :error (:status %)) results)]
-    {:ok? ok? :results results}))
+    {:ok? ok? :results results})))
 
 (defn check-or-throw!
   []

@@ -20,10 +20,17 @@
       :else (is (empty? pre)))))
 
 (deftest ssh-path-normalizes-windows-separators
-  (is (= "C:/tmp/x" (p/ssh-path "C:\\tmp\\x"))))
+  ;; normalization only happens on Windows; posix paths keep backslashes legal
+  (if (p/windows?)
+    (is (= "C:/tmp/x" (p/ssh-path "C:\\tmp\\x")))
+    (is (= "C:\\tmp\\x" (p/ssh-path "C:\\tmp\\x")))))
 
 (deftest which-finds-a-real-binary
-  (is (some? (p/which "sh"))))
+  (is (some? (p/which (if (p/windows?) "cmd" "sh")))))
+
+(deftest session-prefix-uses-setsid-on-linux
+  (when (and (p/linux?) (p/which "setsid"))
+    (is (= ["setsid"] (p/session-prefix)))))
 
 (deftest lib-path-key-per-os
   (is (= (cond (p/windows?) "PATH" (p/macos?) "DYLD_FALLBACK_LIBRARY_PATH" :else "LD_LIBRARY_PATH")

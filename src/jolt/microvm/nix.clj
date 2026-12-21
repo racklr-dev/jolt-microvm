@@ -37,6 +37,8 @@
 (defn- which
   "Absolute path of a command on PATH, or nil."
   [cmd]
+  (when (jolt.microvm.platform/windows?)
+    (throw (ex-info ":nix-flake is not supported on native Windows; use WSL2 or a pre-baked /nix/store in the guest image" {})))
   (let [r (shell/sh "sh" "-c" (str "command -v " cmd " 2>/dev/null || true"))]
     (let [p (str/trim (:out r))]
       (when (seq p) p))))

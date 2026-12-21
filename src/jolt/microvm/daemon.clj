@@ -76,6 +76,8 @@
   The guest host key is pinned, and the host terminal size is applied to the
   pty."
   [vm]
+  (when (jolt.microvm.platform/windows?)
+    (throw (ex-info "interactive attach is not supported on Windows yet (jolt.pty is Unix PTY); use exec" {:vm vm})))
   (let [known (ssh/known-hosts-path! (:ip vm) (:host-public-key vm))
         p (pty/open-pty!)]
     (try
