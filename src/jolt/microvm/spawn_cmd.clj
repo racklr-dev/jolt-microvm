@@ -9,6 +9,6 @@
   "The runner process argv: [setsid, ...prlimit-sizing, jolt-bin, run, -m,
   jolt.microvm.runner, config-json]. prlimit-argv may be nil (non-Linux / no
   prlimit); concat skips it."
-  [jolt-bin prlimit-argv config-json]
-  (vec (concat ["setsid"] prlimit-argv
+  [session-prefix jolt-bin prlimit-argv config-json]
+  (vec (concat session-prefix prlimit-argv
                [jolt-bin "run" "-m" "jolt.microvm.runner" config-json])))

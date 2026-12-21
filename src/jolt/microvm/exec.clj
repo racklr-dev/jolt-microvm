@@ -3,6 +3,7 @@
 ;; and info readers, and the install!/run-image! one-shots.
 (ns jolt.microvm.exec
   (:require [jolt.microvm.dev-env :as dev-env]
+            [jolt.microvm.platform :as platform]
             [jolt.microvm.ssh :as ssh]
             [jolt.microvm.seed :as seed]
             [jolt.microvm.host :as host]

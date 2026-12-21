@@ -4,7 +4,8 @@
             [clojure.string :as str]
             [clojure.data.json :as json]
             [clojure.java.shell :as shell])
-  (:import [java.nio.file Files Paths LinkOption StandardCopyOption CopyOption]))
+  (:import [java.nio.file Files Paths LinkOption StandardCopyOption CopyOption]
+           [java.nio.file.attribute BasicFileAttributes]))
 
 (def ^:private userns-supported?
   "Cached: true when unprivileged user+mount namespaces work on this host, so
@@ -70,8 +71,10 @@
           (.isDirectory f)
           (do (.mkdirs t) (copy-tree! f t))
           :else
-          (Files/copy sp (.toPath t)
-                      (into-array CopyOption [(StandardCopyOption/REPLACE_EXISTING)])))))))
+          (let [ba (Files/readAttributes sp BasicFileAttributes (into-array LinkOption []))]
+            (when-not (.isOther ba)
+              (Files/copy sp (.toPath t)
+                          (into-array CopyOption [(StandardCopyOption/REPLACE_EXISTING)])))))))))
 
 (defn base!
   "Pull + unpack an OCI image into the cache and return the cached base path.

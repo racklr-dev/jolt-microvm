@@ -5,14 +5,18 @@
 (ns jolt.microvm.host
   (:require [clojure.java.shell :as shell]
             [clojure.string :as str]
-            [jolt.microvm.nofile :as nofile]))
+            [jolt.microvm.nofile :as nofile]
+            [jolt.microvm.platform :as platform]))
 
 (defn which
-  "Absolute path of a command on PATH, or nil."
+  "Absolute path of a command on PATH, or nil. Windows scans PATH with
+  PATHEXT extensions instead of shelling out to sh."
   [cmd]
-  (let [r (shell/sh "sh" "-c" (str "command -v " cmd " 2>/dev/null || true"))]
-    (let [p (str/trim (:out r))]
-      (when (seq p) p))))
+  (if (platform/windows?)
+    (platform/which cmd)
+    (let [r (shell/sh "sh" "-c" (str "command -v " cmd " 2>/dev/null || true"))]
+      (let [p (str/trim (:out r))]
+        (when (seq p) p)))))
 
 (defn- pick-port []
   (let [s (java.net.ServerSocket. 0)]

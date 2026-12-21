@@ -3,20 +3,22 @@
 ;; runner is a separate process so the display/input sinks live in one place.
 (ns jolt.microvm.spawn
   (:require [jolt.microvm.host :as host]
+            [jolt.microvm.platform :as platform]
             [jolt.microvm.spawn-cmd :as spawn-cmd]
             [clojure.data.json :as json])
   (:import [java.io File]))
 
 (defn spawn-runner! [project-dir config]
-  (let [pb (ProcessBuilder. (spawn-cmd/runner-argv (host/jolt-bin)
+  (let [pb (ProcessBuilder. (spawn-cmd/runner-argv (platform/session-prefix)
+                                                  (host/jolt-bin)
                                                   (host/prlimit-nofile-argv (get config "memory_mib"))
                                                   (json/write-str config)))
         _ (.directory pb (File. project-dir))
         env (.environment pb)
         _ (.put env "JOLT_SKIP_MIN_VERSION" "1")
-        _ (when-let [dir (or (System/getenv "JOLT_LIBKRUN_DIR") "/tmp/libkrun/target/release")]
-            (.put env "LD_LIBRARY_PATH"
-                  (str dir (when-let [e (.get env "LD_LIBRARY_PATH")] (str ":" e)))))
+        _ (when-let [dir (or (System/getenv "JOLT_LIBKRUN_DIR")
+                             (when (platform/linux?) "/tmp/libkrun/target/release"))]
+            (platform/prepend-lib-path! env dir))
         _ (when-let [dyld (host/dyld-fallback-path)]
             (.put env "DYLD_FALLBACK_LIBRARY_PATH" dyld))
         ;; diagnostic hook: JOLT_RUNNER_LOG=path merges the runner's stdout+
