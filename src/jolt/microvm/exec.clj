@@ -155,8 +155,7 @@
         env (.environment pb)
         _ (.put env "JOLT_SKIP_MIN_VERSION" "1")
         _ (when-let [dir (or (System/getenv "JOLT_LIBKRUN_DIR") "/tmp/libkrun/target/release")]
-            (.put env "LD_LIBRARY_PATH"
-                  (str dir (when-let [e (.get env "LD_LIBRARY_PATH")] (str ":" e)))))
+            (platform/prepend-lib-path! env dir))
         _ (when-let [dyld (host/dyld-fallback-path)]
             (.put env "DYLD_FALLBACK_LIBRARY_PATH" dyld))
         _ (.redirectOutput pb (File. out-file))

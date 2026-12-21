@@ -33,9 +33,12 @@
         [{:name :libkrun :status (if lk :ok :error)
           :message (or lk "libkrun shared library not found")
           :fix (when-not lk
-                 (if macos?
-                   "brew tap libkrun/krun && brew trust libkrun/krun && brew install libkrun libkrunfw"
-                   "install libkrun (dnf/apt) or build from source"))}
+                 (cond macos?
+                       "brew tap libkrun/krun && brew trust libkrun/krun && brew install libkrun libkrunfw"
+                       win?
+                       "build libkrun for Windows (cargo) and put libkrun.dll/libkrunfw.dll on PATH"
+                       :else
+                       "install libkrun (dnf/apt) or build from source"))}
          {:name :libkrunfw :status (if lkfw :ok :error)
           :message (or lkfw "libkrunfw shared library not found")
           :fix (when-not lkfw
