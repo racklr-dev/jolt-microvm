@@ -53,8 +53,11 @@ jobs:
         run: |
           if [ -e /dev/kvm ]; then
             git clone --depth 1 https://github.com/containers/libkrun.git /tmp/libkrun
+            git clone --depth 1 https://github.com/containers/libkrunfw.git /tmp/libkrunfw
             cd /tmp/libkrun && cargo build --release
-            echo "LD_LIBRARY_PATH=/tmp/libkrun/target/release:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+            cd /tmp/libkrunfw && cargo build --release
+            echo "LD_LIBRARY_PATH=/tmp/libkrun/target/release:/tmp/libkrunfw/target/release:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+            # pin both to a release tag when a KVM runner is stood up
           fi
       - name: Smoke test (linux, KVM)
         if: runner.os == 'Linux'
@@ -65,5 +68,23 @@ jobs:
           else
             echo "::notice::no /dev/kvm on this runner - boot smoke skipped; run on a self-hosted KVM runner"
           fi
+      - name: Smoke test (macos, HVF)
+        if: runner.os == 'macOS'
+        run: |
+          if [ "$(sysctl -n kern.hv_support)" = "1" ] && command -v cargo >/dev/null; then
+            git clone --depth 1 https://github.com/containers/libkrun.git /tmp/libkrun
+            git clone --depth 1 https://github.com/containers/libkrunfw.git /tmp/libkrunfw
+            cd /tmp/libkrun && cargo build --release
+            cd /tmp/libkrunfw && cargo build --release
+            export LD_LIBRARY_PATH="/tmp/libkrun/target/release:/tmp/libkrunfw/target/release:$LD_LIBRARY_PATH"
+            export PATH="$HOME/.local/bin:$PATH"
+            JOLT_MICROVM_SMOKE=1 jolt run test/jolt/microvm_smoke_test.clj
+          else
+            echo "::notice::no HVF or no cargo - macos boot smoke skipped"
+          fi
+      - name: Test (windows, native pwsh)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: & "$env:GITHUB_WORKSPACE\jolt-v0.8.34-x86_64-windows\jolt.exe" test
       # macOS/Windows boot smoke needs a self-hosted runner with libkrun built;
       # the unit matrix above covers those platforms.

@@ -15,6 +15,10 @@
      (let [r (vm/exec v "uname -a")]
        (t/is (zero? (or (:exit r) 1)) (str "uname failed: " r))
        (t/is (re-find #"Linux" (:stdout r)) "guest uname not Linux"))
+     (let [r (vm/run-image! {:image "alpine:latest" :cmd ["uname" "-a"]
+                             :project-dir (System/getProperty "user.dir")})]
+       (t/is (zero? (or (:exit r) 1)) (str "run-image! failed: " r))
+       (t/is (re-find #"Linux" (:stdout r)) "run-image! guest uname not Linux"))
      (finally (vm/stop! v)))))
 
 (defn -main [& _] (smoke))
