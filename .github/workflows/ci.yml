@@ -51,13 +51,19 @@ jobs:
       - name: Build libkrun (linux smoke)
         if: runner.os == 'Linux'
         run: |
-          git clone --depth 1 https://github.com/containers/libkrun.git /tmp/libkrun
-          cd /tmp/libkrun && cargo build --release
-          echo "LD_LIBRARY_PATH=/tmp/libkrun/target/release:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+          if [ -e /dev/kvm ]; then
+            git clone --depth 1 https://github.com/containers/libkrun.git /tmp/libkrun
+            cd /tmp/libkrun && cargo build --release
+            echo "LD_LIBRARY_PATH=/tmp/libkrun/target/release:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+          fi
       - name: Smoke test (linux, KVM)
         if: runner.os == 'Linux'
         run: |
-          export PATH="$HOME/.local/bin:$PATH"
-          JOLT_MICROVM_SMOKE=1 jolt run test/jolt/microvm_smoke_test.clj
+          if [ -e /dev/kvm ]; then
+            export PATH="$HOME/.local/bin:$PATH"
+            JOLT_MICROVM_SMOKE=1 jolt run test/jolt/microvm_smoke_test.clj
+          else
+            echo "::notice::no /dev/kvm on this runner - boot smoke skipped; run on a self-hosted KVM runner"
+          fi
       # macOS/Windows boot smoke needs a self-hosted runner with libkrun built;
       # the unit matrix above covers those platforms.

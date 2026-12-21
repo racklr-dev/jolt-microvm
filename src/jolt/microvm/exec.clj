@@ -135,7 +135,7 @@
         :memory-mib, :cache-dir, :project-dir, :timeout-ms, :packages (packages
         to seed via the image's package manager before boot)."
   [{:keys [image cmd arch cpus memory-mib cache-dir project-dir timeout-ms packages]}]
-  (preflight/check-or-throw!)
+  (preflight/check-or-throw! {:mode :exec})
   (when-not (seq cmd)
     (throw (ex-info "run-image! needs :cmd [exe arg...]" {:image image})))
   (let [cache-dir (or cache-dir (str (System/getProperty "user.home") "/.cache/jolt-microvm"))
