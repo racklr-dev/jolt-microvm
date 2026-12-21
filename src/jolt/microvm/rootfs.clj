@@ -45,19 +45,27 @@
   (copy-tree! src dst)
   dst)
 
-(defn cleanup!
-  "Remove a directory tree if it exists (no-op otherwise). Falls back to
-  sudo rm -rf when the plain rm hits a non-writable or root-owned entry — a
-  session rootfs's /home/sandbox is made non-writable by inject-authorized-keys!."
-  [path]
+(defn- java-rm-rf [path]
   (let [f (java.io.File. path)]
     (when (.exists f)
-      (let [r (shell/sh "rm" "-rf" "--" path)]
-        (when-not (zero? (:exit r))
-          (let [r2 (apply shell/sh (concat (priv) ["rm" "-rf" "--" path]))]
-            (when-not (zero? (:exit r2))
-              (throw (ex-info "rm -rf failed" {:path path :stderr (:err r2)})))))))
-    nil))
+      (doseq [c (reverse (file-seq f))] (.delete c)))))
+
+(defn cleanup!
+  "Remove a directory tree if it exists (no-op otherwise). On Windows there is
+  no rm, so delete via Java. On Unix fall back to sudo rm -rf when the plain rm
+  hits a non-writable or root-owned entry — a session rootfs's /home/sandbox is
+  made non-writable by inject-authorized-keys!."
+  [path]
+  (if (platform/windows?)
+    (java-rm-rf path)
+    (let [f (java.io.File. path)]
+      (when (.exists f)
+        (let [r (shell/sh "rm" "-rf" "--" path)]
+          (when-not (zero? (:exit r))
+            (let [r2 (apply shell/sh (concat (priv) ["rm" "-rf" "--" path]))]
+              (when-not (zero? (:exit r2))
+                (throw (ex-info "rm -rf failed" {:path path :stderr (:err r2)})))))))))
+    nil)
 
 (defn- copy-tree! [src dst]
   (let [s (java.io.File. src)]
@@ -433,11 +441,14 @@
   (runner not spawned yet, dir still fresh) are never touched. Best-effort: a
   dir that fails to delete is skipped. Returns the deleted paths."
   [cache-dir & {:keys [grace-ms] :or {grace-ms 1800000}}]
-  (let [stale (stale-session-dirs cache-dir
-                                  (runner-cmdlines)
-                                  (System/currentTimeMillis)
-                                  grace-ms)]
-    (doall
-      (keep (fn [dir]
-              (try (cleanup! dir) dir (catch Exception _ nil)))
-            stale))))
+  ;; runner-cmdlines reads /proc; off Linux it sees no live runners, so reaping
+  ;; would delete live session dirs. Best-effort cleanup does nothing there.
+  (when (platform/linux?)
+    (let [stale (stale-session-dirs cache-dir
+                                    (runner-cmdlines)
+                                    (System/currentTimeMillis)
+                                    grace-ms)]
+      (doall
+        (keep (fn [dir]
+                (try (cleanup! dir) dir (catch Exception _ nil)))
+              stale)))))

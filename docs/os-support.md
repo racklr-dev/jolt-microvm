@@ -6,7 +6,7 @@ jolt-microvm supports three host platforms:
 |---|---|---|---|
 | Linux | KVM (`/dev/kvm`) | supported | full path: boot, SSH, TAP/dnsmasq/nftables networking, host-side package seeding |
 | macOS | HVF | supported after platform fixes | no `setsid(1)`; use perl `POSIX::setsid` session prefix; host-side package seeding unsupported (guest-side seeder required) |
-| Windows | WHP (Windows Hypervisor Platform) | supported after platform fixes | `libkrun.dll`/`libkrunfw.dll`; no SSH ControlMaster; no host-side seeding; gvproxy/TCP networking |
+| Windows | WHP (Windows Hypervisor Platform) | scaffolding, not yet supported | `libkrun.dll`/`libkrunfw.dll`; ControlMaster skipped; host-side seeding unsupported (fail-fast); networking still Linux-only |
 
 ## Verdict
 

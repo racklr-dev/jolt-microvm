@@ -3,6 +3,7 @@
 ;; an interactive pty SSH session to a running VM.
 (ns jolt.microvm.daemon
   (:require [jolt.microvm.preflight :as preflight]
+            [jolt.microvm.platform :as platform]
             [jolt.microvm.rootfs :as rootfs]
             [jolt.microvm.net :as net]
             [jolt.microvm.spawn :as spawn]
