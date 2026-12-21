@@ -85,17 +85,16 @@
         ok? (every? #(not= :error (:status %)) results)]
     {:ok? ok? :results results})))
 
+(defn- fmt-err [{:keys [name message fix]}]
+  (str (name name) " — " message (when fix (str " [fix: " fix "]"))))
+
 (defn check-or-throw!
-  []
-  (let [{:keys [ok? results]} (check!)]
-    (when-not ok?
-      (let [errors (filter #(= :error (:status %)) results)]
-        (throw (ex-info
-                (str "jolt-microvm pre-flight failed: "
-                     (str/join " | "
-                               (map #(str (name (:name %)) " — " (:message %)
-                                          (when (:fix %) (str " [fix: " (:fix %) "]")))
-                                    errors)))
-                {:check-results results}))))))
+  ([] (check-or-throw! {}))
+  ([opts]
+   (let [{:keys [ok? results]} (check! opts)]
+     (when-not ok?
+       (throw (ex-info (str "jolt-microvm pre-flight failed: "
+                            (str/join " | " (map fmt-err results)))
+                       {:check-results results}))))))
 
 ;; -- ssh ---------------------------------------------------------------------
