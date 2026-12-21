@@ -48,6 +48,16 @@ jobs:
         run: |
           ws_msys="$(cygpath -u "$GITHUB_WORKSPACE")"
           "$ws_msys/jolt-v0.8.34-x86_64-windows/jolt.exe" test
-      # Boot tests need /dev/kvm (Linux) or Hypervisor.framework (macOS) plus a
-      # libkrun 2.0 build; run those on a self-hosted runner:
-      #   jolt run test/jolt/microvm_smoke_test.clj
+      - name: Build libkrun (linux smoke)
+        if: runner.os == 'Linux'
+        run: |
+          git clone --depth 1 https://github.com/containers/libkrun.git /tmp/libkrun
+          cd /tmp/libkrun && cargo build --release
+          echo "LD_LIBRARY_PATH=/tmp/libkrun/target/release:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+      - name: Smoke test (linux, KVM)
+        if: runner.os == 'Linux'
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          JOLT_MICROVM_SMOKE=1 jolt run test/jolt/microvm_smoke_test.clj
+      # macOS/Windows boot smoke needs a self-hosted runner with libkrun built;
+      # the unit matrix above covers those platforms.

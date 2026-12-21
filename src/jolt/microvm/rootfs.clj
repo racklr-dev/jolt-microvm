@@ -1,6 +1,7 @@
 ;; Rootfs preparation (port of rootfs.rs + the prep in mod.rs).
 (ns jolt.microvm.rootfs
   (:require [jolt.oci :as oci]
+            [jolt.microvm.platform :as platform]
             [clojure.string :as str]
             [clojure.data.json :as json]
             [clojure.java.shell :as shell])
@@ -87,9 +88,14 @@
       (.mkdirs (java.io.File. dir))
       (let [img (oci/pull-image image (if arch {:arch arch} {}))]
         (oci/unpack staging (:layers img))
-        (Files/move (Paths/get staging (into-array String []))
-                    (Paths/get base (into-array String []))
-                    (into-array java.nio.file.CopyOption [(StandardCopyOption/ATOMIC_MOVE)]))))
+        (try
+          (Files/move (Paths/get staging (into-array String []))
+                      (Paths/get base (into-array String []))
+                      (into-array java.nio.file.CopyOption [(StandardCopyOption/ATOMIC_MOVE)]))
+          (catch java.nio.file.AtomicMoveNotSupportedException _
+            (Files/move (Paths/get staging (into-array String []))
+                        (Paths/get base (into-array String []))
+                        (into-array java.nio.file.CopyOption []))))))
     base))
 
 (defn prepare!

@@ -7,6 +7,8 @@
   (:import [java.io File]
            [java.nio.file Files]))
 
+(defn- path-list-sep [] (System/getProperty "path.separator"))
+
 (defn os-name [] (str/lower-case (or (System/getProperty "os.name") "")))
 (defn windows? [] (str/includes? (os-name) "win"))
 (defn macos? [] (str/includes? (os-name) "mac"))
@@ -17,7 +19,7 @@
 
 (defn path-list []
   (str/split (or (System/getenv "PATH") "")
-             (re-pattern (java.util.regex.Pattern/quote (path-sep)))))
+             (re-pattern (java.util.regex.Pattern/quote (path-list-sep)))))
 
 (defn executable? [^File f]
   (and (.isFile f)
@@ -51,7 +53,7 @@
 (defn prepend-lib-path! [^java.util.Map env dir]
   (let [k (lib-path-key)
         old (.get env k)]
-    (.put env k (str dir (when (seq old) (str (path-sep) old))))))
+    (.put env k (str dir (when (seq old) (str (path-list-sep) old))))))
 
 (defn session-prefix
   "argv prefix that puts the runner in its own session/process group.

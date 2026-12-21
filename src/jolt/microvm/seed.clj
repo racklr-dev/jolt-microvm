@@ -34,6 +34,9 @@
   image with no package manager must already ship sshd and every requested
   package. Idempotent and safe under concurrent start!. Returns the base path."
   [image cache-dir packages arch]
+  (when (and (seq packages) (not (jolt.microvm.platform/linux?)))
+    (throw (ex-info "host-side package seeding is only supported on Linux; use a pre-seeded image or the guest-side seeder"
+                    {:image image :packages packages})))
   (let [base (rootfs/base! image cache-dir arch)
         manager (rootfs/package-manager base)
         sshd-present? (boolean (rootfs/sshd-path base))
