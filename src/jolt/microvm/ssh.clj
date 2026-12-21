@@ -70,9 +70,12 @@
   (str (System/getProperty "java.io.tmpdir") "/jolt-ssh-ctl-" user "-" host))
 
 (defn- ssh-mux-args [user host]
-  ["-o" "ControlMaster=auto"
-   "-o" (str "ControlPath=" (ssh-control-path user host))
-   "-o" "ControlPersist=120"])
+  ;; Native Win32 OpenSSH has no AF_UNIX control sockets ("getsockname failed:
+  ;; Not a socket"), so mux only on Unix-like hosts.
+  (when-not (platform/windows?)
+    ["-o" "ControlMaster=auto"
+     "-o" (str "ControlPath=" (ssh-control-path user host))
+     "-o" "ControlPersist=120"]))
 
 (defn ssh-exec
   "Run command in the guest over SSH, verifying the injected host key. host is
