@@ -4,5 +4,5 @@
             [clojure.test :refer [deftest is]]))
 
 (deftest runner-argv-is-session-isolated
-  (is (= "setsid" (first (sc/runner-argv "/usr/bin/jolt" [] "{}"))))
-  (is (= "setsid" (first (sc/runner-argv "/usr/bin/jolt" ["prlimit" "--nofile=65536:524288" "--"] "{}")))))
+  (is (= "setsid" (first (sc/runner-argv ["setsid"] "/usr/bin/jolt" [] "{}"))))
+  (is (= "setsid" (first (sc/runner-argv ["setsid"] "/usr/bin/jolt" ["prlimit" "--nofile=65536:524288" "--"] "{}")))))

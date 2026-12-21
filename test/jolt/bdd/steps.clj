@@ -45,7 +45,7 @@
                (str "teardown phase mismatch")))]
    [#"^Then the runner argv starts with setsid$"
     (fn []
-      (assert! (= "setsid" (first (sc/runner-argv "/usr/bin/jolt" [] "{}")))
+      (assert! (= "setsid" (first (sc/runner-argv ["setsid"] "/usr/bin/jolt" [] "{}")))
                "runner argv does not start with setsid"))]
    [#"^Then the nix candidate for home (.+) is (first|last) at (.+)$"
     (fn [home pos path]

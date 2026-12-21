@@ -15,12 +15,12 @@
 (refine Bin String)
 
 
-;; setsid is always first: the runner is session-isolated from the parent
+;; the session prefix goes first: the runner is session-isolated from the parent
 (law runner-is-session-isolated
-  (forall [bin String pv (List String) cfg String]
-    (= "setsid" (first (sc/runner-argv bin pv cfg)))))
+  (forall [prefix (List String) bin String pv (List String) cfg String]
+    (= "setsid" (first (sc/runner-argv ["setsid"] bin pv cfg)))))
 
-;; the command assembles setsid, then the prlimit sizing, then jolt run the runner
+;; the command assembles the prefix, then the prlimit sizing, then jolt run the runner
 (law runner-runs-the-runner
   (= ["setsid" "/usr/bin/jolt" "run" "-m" "jolt.microvm.runner" "{}"]
-     (sc/runner-argv "/usr/bin/jolt" [] "{}")))
+     (sc/runner-argv ["setsid"] "/usr/bin/jolt" [] "{}")))

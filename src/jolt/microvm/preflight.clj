@@ -16,6 +16,7 @@
   (let [lk (probe/find-libkrun)
         lkfw (probe/find-libkrunfw)
         os (probe/host-os)
+        win? (= os :windows)
         macos? (= os :macos)
         hv-ok (probe/hypervisor-available?)
         kvm-present (probe/kvm-present?)
@@ -38,9 +39,10 @@
                  (if macos?
                    "brew tap libkrun/krun && brew trust libkrun/krun && brew install libkrun libkrunfw"
                    "install libkrunfw (same package as libkrun on most distros)"))}
-         {:name (if macos? :hypervisor :kvm)
+         {:name (cond macos? :hypervisor win? :whp :else :kvm)
           :status (cond
                     macos? (if hv-ok :ok :error)
+                    win? (if hv-ok :ok :error)
                     (not kvm-present) :error
                     kvm-writable :ok
                     :else :error)
@@ -48,11 +50,16 @@
                      macos? (if hv-ok
                               "Hypervisor.framework available"
                               "Hypervisor.framework not available (kern.hv_support=0)")
+                     win? (if hv-ok
+                            "Windows Hypervisor Platform available"
+                            "Windows Hypervisor Platform not available")
                      (not kvm-present) "/dev/kvm not present"
                      kvm-writable "/dev/kvm read+write ok"
                      :else "/dev/kvm exists but is not writable")
           :fix (cond
                  macos? (when-not hv-ok "Hypervisor.framework requires Apple Silicon hardware")
+                 win? (when-not hv-ok
+                        "Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All; then reboot (Windows x64, WHP-capable hardware)")
                  (not kvm-present) "enable KVM in BIOS/host and load the kvm module"
                  :else "add your user to the kvm group: sudo usermod -aG kvm $USER, then log out and back in")}
          {:name :ssh :status (if ssh :ok :error)
