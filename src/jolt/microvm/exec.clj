@@ -3,6 +3,7 @@
 ;; and info readers, and the install!/run-image! one-shots.
 (ns jolt.microvm.exec
   (:require [jolt.microvm.dev-env :as dev-env]
+            [jolt.microvm.platform :as platform]
             [jolt.microvm.ssh :as ssh]
             [jolt.microvm.seed :as seed]
             [jolt.microvm.host :as host]
@@ -134,7 +135,7 @@
         :memory-mib, :cache-dir, :project-dir, :timeout-ms, :packages (packages
         to seed via the image's package manager before boot)."
   [{:keys [image cmd arch cpus memory-mib cache-dir project-dir timeout-ms packages]}]
-  (preflight/check-or-throw!)
+  (preflight/check-or-throw! {:mode :exec})
   (when-not (seq cmd)
     (throw (ex-info "run-image! needs :cmd [exe arg...]" {:image image})))
   (let [cache-dir (or cache-dir (str (System/getProperty "user.home") "/.cache/jolt-microvm"))
@@ -154,8 +155,7 @@
         env (.environment pb)
         _ (.put env "JOLT_SKIP_MIN_VERSION" "1")
         _ (when-let [dir (or (System/getenv "JOLT_LIBKRUN_DIR") "/tmp/libkrun/target/release")]
-            (.put env "LD_LIBRARY_PATH"
-                  (str dir (when-let [e (.get env "LD_LIBRARY_PATH")] (str ":" e)))))
+            (platform/prepend-lib-path! env dir))
         _ (when-let [dyld (host/dyld-fallback-path)]
             (.put env "DYLD_FALLBACK_LIBRARY_PATH" dyld))
         _ (.redirectOutput pb (File. out-file))

@@ -5,7 +5,8 @@
 ;; glibc): nix patchelf's every binary to the nix glibc loader and rpaths under
 ;; /nix/store, so no guest glibc is needed.
 (ns jolt.microvm.nix
-  (:require [clojure.java.shell :as shell]
+  (:require [jolt.microvm.platform :as platform]
+            [clojure.java.shell :as shell]
             [clojure.string :as str]
             [jolt.microvm.nix-paths :as nix-paths]
             [jolt.microvm.dev-env :as dev-env])
@@ -37,6 +38,8 @@
 (defn- which
   "Absolute path of a command on PATH, or nil."
   [cmd]
+  (when (platform/windows?)
+    (throw (ex-info ":nix-flake is not supported on native Windows; use WSL2 or a pre-baked /nix/store in the guest image" {})))
   (let [r (shell/sh "sh" "-c" (str "command -v " cmd " 2>/dev/null || true"))]
     (let [p (str/trim (:out r))]
       (when (seq p) p))))

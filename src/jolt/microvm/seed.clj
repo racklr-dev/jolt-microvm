@@ -3,6 +3,7 @@
 ;; mkdir lock so concurrent start! calls seed once.
 (ns jolt.microvm.seed
   (:require [jolt.microvm.rootfs :as rootfs]
+            [jolt.microvm.platform :as platform]
             [clojure.string :as str]))
 
 (defn- with-base-lock! [path f]
@@ -41,6 +42,9 @@
                      (when-not sshd-present?
                        [(or (rootfs/sshd-package manager) "sshd")])
                      (map str packages)))
+        _ (when (and (not (platform/linux?)) (seq wanted))
+            (throw (ex-info "host-side package seeding is only supported on Linux; use a pre-seeded image or the guest-side seeder"
+                            {:image image :wanted wanted})))
         missing (when manager
                   (remove #(rootfs/package-installed? base manager %) wanted))]
     (when (and (seq wanted) (not manager))

@@ -3,6 +3,7 @@
 ;; an interactive pty SSH session to a running VM.
 (ns jolt.microvm.daemon
   (:require [jolt.microvm.preflight :as preflight]
+            [jolt.microvm.platform :as platform]
             [jolt.microvm.rootfs :as rootfs]
             [jolt.microvm.net :as net]
             [jolt.microvm.spawn :as spawn]
@@ -76,6 +77,8 @@
   The guest host key is pinned, and the host terminal size is applied to the
   pty."
   [vm]
+  (when (platform/windows?)
+    (throw (ex-info "interactive attach is not supported on Windows yet (jolt.pty is Unix PTY); use exec" {:vm vm})))
   (let [known (ssh/known-hosts-path! (:ip vm) (:host-public-key vm))
         p (pty/open-pty!)]
     (try

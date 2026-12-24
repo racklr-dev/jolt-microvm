@@ -2,7 +2,8 @@
 ;; persistent ControlMaster exec, and the drain helper. x11-exec and attach!
 ;; reuse drain!/known-hosts-path!, so they live here, public.
 (ns jolt.microvm.ssh
-  (:require [clojure.string :as str])
+  (:require [clojure.string :as str]
+            [jolt.microvm.platform :as platform])
   (:import [java.net Socket InetSocketAddress]
            [java.io ByteArrayOutputStream]))
 
@@ -61,7 +62,7 @@
 (defn known-hosts-path!
   "Write a one-off known_hosts pinning the guest host key to host:22."
   [host host-public-key]
-  (let [known (str (System/getProperty "java.io.tmpdir") "/jolt-known-" (java.util.UUID/randomUUID))]
+  (let [known (platform/ssh-path (str (platform/temp-dir) "/jolt-known-" (java.util.UUID/randomUUID)))]
     (spit known (str host " " host-public-key "\n"))
     known))
 
@@ -69,9 +70,12 @@
   (str (System/getProperty "java.io.tmpdir") "/jolt-ssh-ctl-" user "-" host))
 
 (defn- ssh-mux-args [user host]
-  ["-o" "ControlMaster=auto"
-   "-o" (str "ControlPath=" (ssh-control-path user host))
-   "-o" "ControlPersist=120"])
+  ;; Native Win32 OpenSSH has no AF_UNIX control sockets ("getsockname failed:
+  ;; Not a socket"), so mux only on Unix-like hosts.
+  (when-not (platform/windows?)
+    ["-o" "ControlMaster=auto"
+     "-o" (str "ControlPath=" (ssh-control-path user host))
+     "-o" "ControlPersist=120"]))
 
 (defn ssh-exec
   "Run command in the guest over SSH, verifying the injected host key. host is

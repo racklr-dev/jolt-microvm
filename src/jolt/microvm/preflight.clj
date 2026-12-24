@@ -12,10 +12,14 @@
   {:ok? boolean :results [{:name :status :message :fix}]} with
   :status in :ok/:warn/:error. Call it directly for a report, or let start!
   do it and throw on :error."
-  []
-  (let [lk (probe/find-libkrun)
+  ([] (check! {}))
+  ([opts]
+   (let [{:keys [mode]} opts
+         exec-only? (= mode :exec)
+        lk (probe/find-libkrun)
         lkfw (probe/find-libkrunfw)
         os (probe/host-os)
+        win? (= os :windows)
         macos? (= os :macos)
         hv-ok (probe/hypervisor-available?)
         kvm-present (probe/kvm-present?)
@@ -29,18 +33,22 @@
         [{:name :libkrun :status (if lk :ok :error)
           :message (or lk "libkrun shared library not found")
           :fix (when-not lk
-                 (if macos?
-                   "brew tap libkrun/krun && brew trust libkrun/krun && brew install libkrun libkrunfw"
-                   "install libkrun (dnf/apt) or build from source"))}
+                 (cond macos?
+                       "brew tap libkrun/krun && brew trust libkrun/krun && brew install libkrun libkrunfw"
+                       win?
+                       "build libkrun for Windows (cargo) and put libkrun.dll/libkrunfw.dll on PATH"
+                       :else
+                       "install libkrun (dnf/apt) or build from source"))}
          {:name :libkrunfw :status (if lkfw :ok :error)
           :message (or lkfw "libkrunfw shared library not found")
           :fix (when-not lkfw
                  (if macos?
                    "brew tap libkrun/krun && brew trust libkrun/krun && brew install libkrun libkrunfw"
                    "install libkrunfw (same package as libkrun on most distros)"))}
-         {:name (if macos? :hypervisor :kvm)
+         {:name (cond macos? :hypervisor win? :whp :else :kvm)
           :status (cond
                     macos? (if hv-ok :ok :error)
+                    win? (if hv-ok :ok :error)
                     (not kvm-present) :error
                     kvm-writable :ok
                     :else :error)
@@ -48,11 +56,16 @@
                      macos? (if hv-ok
                               "Hypervisor.framework available"
                               "Hypervisor.framework not available (kern.hv_support=0)")
+                     win? (if hv-ok
+                            "Windows Hypervisor Platform available"
+                            "Windows Hypervisor Platform not available")
                      (not kvm-present) "/dev/kvm not present"
                      kvm-writable "/dev/kvm read+write ok"
                      :else "/dev/kvm exists but is not writable")
           :fix (cond
                  macos? (when-not hv-ok "Hypervisor.framework requires Apple Silicon hardware")
+                 win? (when-not hv-ok
+                        "Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All; then reboot (Windows x64, WHP-capable hardware)")
                  (not kvm-present) "enable KVM in BIOS/host and load the kvm module"
                  :else "add your user to the kvm group: sudo usermod -aG kvm $USER, then log out and back in")}
          {:name :ssh :status (if ssh :ok :error)
@@ -68,20 +81,20 @@
           :message (if (.exists (java.io.File. jolt)) jolt (str "jolt binary not at " jolt))
           :fix (if-not (.exists (java.io.File. jolt))
                  "set JOLT_BIN to the jolt binary (the runner is spawned as a jolt subprocess)" nil)}]
+        results (vec (remove #(and exec-only? (contains? #{:ssh :ssh-keygen :sudo} (:name %))) results))
         ok? (every? #(not= :error (:status %)) results)]
-    {:ok? ok? :results results}))
+    {:ok? ok? :results results})))
+
+(defn- fmt-err [{:keys [name message fix]}]
+  (str (name name) " — " message (when fix (str " [fix: " fix "]"))))
 
 (defn check-or-throw!
-  []
-  (let [{:keys [ok? results]} (check!)]
-    (when-not ok?
-      (let [errors (filter #(= :error (:status %)) results)]
-        (throw (ex-info
-                (str "jolt-microvm pre-flight failed: "
-                     (str/join " | "
-                               (map #(str (name (:name %)) " — " (:message %)
-                                          (when (:fix %) (str " [fix: " (:fix %) "]")))
-                                    errors)))
-                {:check-results results}))))))
+  ([] (check-or-throw! {}))
+  ([opts]
+   (let [{:keys [ok? results]} (check! opts)]
+     (when-not ok?
+       (throw (ex-info (str "jolt-microvm pre-flight failed: "
+                            (str/join " | " (map fmt-err results)))
+                       {:check-results results}))))))
 
 ;; -- ssh ---------------------------------------------------------------------

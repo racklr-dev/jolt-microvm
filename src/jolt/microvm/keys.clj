@@ -1,7 +1,8 @@
 ;; Ephemeral SSH key + host key generation via ssh-keygen (port of ssh.rs).
 (ns jolt.microvm.keys
   (:require [clojure.java.shell :as shell]
-            [clojure.string :as str])
+            [clojure.string :as str]
+            [jolt.microvm.platform :as platform])
   (:import [java.nio.file Files Paths]
            [java.nio.file.attribute PosixFilePermissions]))
 
@@ -11,8 +12,9 @@
       (throw (ex-info "ssh-keygen failed" {:stderr (:err r)})))))
 
 (defn- chmod! [path mode]
-  (Files/setPosixFilePermissions (Paths/get path (into-array String []))
-                                 (PosixFilePermissions/fromString mode)))
+  (when (platform/posix-perms?)
+    (Files/setPosixFilePermissions (Paths/get path (into-array String []))
+                                   (PosixFilePermissions/fromString mode))))
 
 (defn generate-ephemeral!
   "Generate an ed25519 client keypair.
