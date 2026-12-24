@@ -91,10 +91,11 @@
   (locking net-lock
     (let [_ (reap-orphans! cache-dir)
           seq (next-net-seq!)
+          oct (mod seq 256)
           tap (str "jolt" seq)
-          host-ip (format "10.44.%d.1" seq)
+          host-ip (format "10.44.%d.1" oct)
           host-cidr (str host-ip "/24")
-          subnet (format "10.44.%d.0/24" seq)
+          subnet (format "10.44.%d.0/24" oct)
           config-file (str cache-dir "/dnsmasq-" seq ".conf")
           pid-file (str cache-dir "/dnsmasq-" seq ".pid")
           lease-file (str cache-dir "/dnsmasq-" seq ".leases")
@@ -106,8 +107,8 @@
       (masq/tap-create! tap)
       (masq/tap-ip! tap host-cidr)
       (spit config-file (masq/dnsmasq-config {:interface tap :subnet-cidr host-cidr
-                                             :range-start (format "10.44.%d.10" seq)
-                                             :range-end (format "10.44.%d.100" seq)
+                                             :range-start (format "10.44.%d.10" oct)
+                                             :range-end (format "10.44.%d.100" oct)
                                              :dns host-ip
                                              :upstream (or (:upstream egress) "1.1.1.1")
                                              :allow-domains allow-domains}))
