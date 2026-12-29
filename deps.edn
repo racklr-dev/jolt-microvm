@@ -24,7 +24,7 @@
          :git/sha "09d4d65f1ef7479dcc7613c8180559ae0b88df2a"}
         jolt-lang/jolt-tapmasq
         {:git/url "https://github.com/racklr-dev/jolt-tapmasq"
-         :git/sha "75c6fdd5c07ec3768cf58caa09291ce236de85cc"}
+         :git/sha "b9459ed50851d1c973672dcadbe6d6b0cb9d95df"}
 
         jlt-commons/writ
         {:git/url "https://github.com/jlt-commons/writ"
