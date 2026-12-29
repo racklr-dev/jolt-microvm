@@ -20,6 +20,7 @@
             [jolt.microvm.nix :as nix]
             [jolt.microvm.guest-env :as guest-env]
             [jolt.microvm.deps :as guest-deps]
+            [jolt.microvm.vsock :as vsock]
             [jolt.tapmasq :as masq]
             [clojure.string :as str])
   (:import [java.io File]))
@@ -90,10 +91,21 @@
                  /dev/shm/jolt-vm-<uuid>.mouse. Feed it with send-mouse-event!
                  (BTN_TOUCH/ABS_X/ABS_Y/SYN events); the VM record carries the
                  resolved {:path :width :height}.
+    :vsock       attach a virtio-vsock device surfacing unix sockets across the
+                 VM boundary (see jolt.libkrun/vsock-device):
+                 {:unix-ports [{:port N :path P}]} exposes the host unix socket
+                 P to the guest at vsock port N — the guest connects to
+                 (VMADDR_CID_HOST=2, N) and libkrun dials P (microsandbox's
+                 --vsock shape); {:port N :path P :listen? true} instead binds P
+                 on the host and tunnels host connections to the guest's vsock
+                 listener at N. Also accepts :cid (default 3), :tsi-features
+                 (HIJACK_UNIX carries the guest's own AF_UNIX sockets over
+                 vsock), :port-forwards and :proxy-limit. The VM record carries
+                 the opts (:opts), so (:opts vm) shows the resolved :vsock.
     :cpus :memory-mib :ssh-port (0 = ephemeral)
     :project-dir dir whose deps.edn provides jolt-microvm + deps
   Returns a VM record."
-  [{:keys [image workspace cache-dir cpus memory-mib project-dir packages mounts arch writable-home? workspace-guest nix-flake egress x11? tcp-forward? display keyboard mouse on-progress] :as opts}]
+  [{:keys [image workspace cache-dir cpus memory-mib project-dir packages mounts arch writable-home? workspace-guest nix-flake egress x11? tcp-forward? display keyboard mouse vsock on-progress] :as opts}]
   (preflight/check-or-throw!)
   (let [progress! (fn [stage] (when on-progress (on-progress stage)))
         cache-dir (or cache-dir (str (System/getProperty "user.home") "/.cache/jolt-microvm"))
@@ -181,7 +193,8 @@
                                   "mouse" (when mouse-cfg
                                             {"path" (:path mouse-cfg)
                                              "width" (:width mouse-cfg)
-                                             "height" (:height mouse-cfg)})}
+                                             "height" (:height mouse-cfg)})
+                                  "vsock" (vsock/normalize vsock)}
                              proc (spawn/spawn-runner! project-dir cfg)
                              _ (progress! :runner)]
                          (try

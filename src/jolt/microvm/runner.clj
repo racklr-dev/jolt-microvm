@@ -10,6 +10,7 @@
 (ns jolt.microvm.runner
   (:require [jolt.libkrun :as krun]
             [jolt.libkrun.input :as input]
+            [jolt.microvm.vsock :as vsock]
             [jolt.framebuffer :as fb]
             [clojure.data.json :as json]
             [clojure.string :as str]))
@@ -91,6 +92,7 @@
       (krun/boot! {:rootfs rootfs :cpus cpus :memory-mib memory-mib
                    :mounts mounts :net-taps net-taps :exec exec :dhcp dhcp
                    :init-binary (get cfg "init_binary")
+                   :vsock (vsock/from-cfg (get cfg "vsock"))
                    :display display
                    :keyboard? (boolean keyboard-path)
                    :mouse (when mouse-path {:width (int (get mouse-cfg "width" 1280))

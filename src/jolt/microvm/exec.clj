@@ -9,6 +9,7 @@
             [jolt.microvm.host :as host]
             [jolt.microvm.preflight :as preflight]
             [jolt.microvm.rootfs :as rootfs]
+            [jolt.microvm.vsock :as vsock]
             [clojure.string :as str]
             [clojure.data.json :as json])
   (:import [java.io File]))
@@ -133,8 +134,10 @@
 
   opts: :image (required), :cmd [exe arg...] (required), :arch, :cpus,
         :memory-mib, :cache-dir, :project-dir, :timeout-ms, :packages (packages
-        to seed via the image's package manager before boot)."
-  [{:keys [image cmd arch cpus memory-mib cache-dir project-dir timeout-ms packages]}]
+        to seed via the image's package manager before boot), :vsock (see
+        jolt.microvm.vsock — host unix sockets surfaced to the guest over
+        virtio-vsock, both directions)."
+  [{:keys [image cmd arch cpus memory-mib cache-dir project-dir timeout-ms packages vsock]}]
   (preflight/check-or-throw! {:mode :exec})
   (when-not (seq cmd)
     (throw (ex-info "run-image! needs :cmd [exe arg...]" {:image image})))
@@ -146,10 +149,12 @@
              "cpus" (or cpus 1)
              "memory_mib" (or memory-mib 512)
              "exec" (vec cmd)
+             "vsock" (vsock/normalize vsock)
              "init_binary" (host/krun-init-bin)}
         out-file (str (System/getProperty "java.io.tmpdir") "/jolt-vm-out-" (java.util.UUID/randomUUID))
         err-file (str (System/getProperty "java.io.tmpdir") "/jolt-vm-err-" (java.util.UUID/randomUUID))
-        pb (ProcessBuilder. (vec (concat (host/prlimit-nofile-argv)
+        pb (ProcessBuilder. (vec (concat 
+             (host/prlimit-nofile-argv (or memory-mib 512))
                                           [(host/jolt-bin) "run" "-m" "jolt.microvm.runner" (json/write-str cfg)])))
         _ (.directory pb (File. project-dir))
         env (.environment pb)
