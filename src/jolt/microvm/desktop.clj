@@ -53,7 +53,14 @@ i=0
 while [ $i -lt 30 ]; do [ -S /tmp/.X11-unix/X0 ] && break; sleep 1; i=$((i+1)); done
 if [ ! -S /tmp/.X11-unix/X0 ]; then cat /tmp/xorg.log >&2; exit 1; fi
 setsid sh -c 'DISPLAY=:0 openbox' >/tmp/openbox.log 2>&1 &
-setsid sh -c 'DISPLAY=:0 xterm' >/tmp/xterm.log 2>&1 &
+# openbox must be up before xterm maps, or xterm never gets focus and host
+# keystrokes reach no window (the unusable default guest). Wait for it.
+i=0; while [ $i -lt 20 ] && ! pgrep -x openbox >/dev/null 2>&1; do sleep 1; i=$((i+1)); done
+sleep 1
+# a large, centered terminal: an obvious focused target for host mouse/keyboard
+setsid sh -c 'DISPLAY=:0 xterm -geometry 90x28+200+120' >/tmp/xterm.log 2>&1 &
+# let it map and take focus before we declare the desktop ready
+sleep 2
 echo x11-ready")
 
 (def ^:private wayland-script
@@ -132,6 +139,17 @@ i=0
 while [ $i -lt 30 ]; do [ -S /tmp/.X11-unix/X0 ] && break; sleep 1; i=$((i+1)); done
 if [ ! -S /tmp/.X11-unix/X0 ]; then cat /tmp/xorg.log >&2; exit 1; fi
 setsid sh -c 'DISPLAY=:0 dbus-launch --sh-syntax startxfce4' >/tmp/xfce.log 2>&1 &
+i=0
+while [ $i -lt 30 ]; do pgrep -x xfce4-messenger >/dev/null 2>&1 || pgrep -f 'xfce4-panel|xfwm4' >/dev/null 2>&1; sleep 1; i=$((i+1)); done
+# open a terminal so the guest is immediately usable — the user can type the
+# moment the desktop appears, instead of hunting for a way to launch one
+setsid sh -c 'sleep 1; DISPLAY=:0 xfce4-terminal --geometry 90x28+200+120' >/tmp/term.log 2>&1 &
+# the guest is only *usable* once there is a focused window to type into, so do
+# not declare ready until the terminal process actually exists (declaring ready
+# early left the e2e typing into a guest with no window focused).
+i=0
+while [ $i -lt 25 ] && ! pgrep -x xfce4-terminal >/dev/null 2>&1; do sleep 1; i=$((i+1)); done
+sleep 1
 echo xfce-ready")
 
 (defn start-xfce!
