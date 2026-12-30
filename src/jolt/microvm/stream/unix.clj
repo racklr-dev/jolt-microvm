@@ -147,7 +147,12 @@
                         (reset! n r) (reset! pos 0)
                         (when (< @got len) (recur)))
                     (zero? r) nil
-                    (= eagain (errno)) (do (Thread/sleep 2) (recur))
+                    (= eagain (errno))
+                    ;; InputStream contract: hand back what arrived rather than
+                    ;; polling to fill `len` — waiting for a full buffer would
+                    ;; strand a short response line behind an idle daemon (the
+                    ;; multiplexed-session hang). Poll only for the first byte.
+                    (if (pos? @got) nil (do (Thread/sleep 2) (recur)))
                     :else nil))))
             (let [g @got]
               (if (pos? g) g -1)))))
